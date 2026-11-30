@@ -46,7 +46,7 @@
     </tr>
     <tr>
       <td width="224" align="center" valign="middle">
-        <img src="assets/kpi_stock_info_ru.svg" width="212" alt="~988 МиБ, 43 .inf, ~4–5 мин">
+        <img src="assets/kpi_stock_time_ru.svg" width="212" alt="~5 мин, ~988 МиБ, 43 .inf">
       </td>
       <td valign="middle">
         <img src="assets/tag_r1.svg" height="16" align="absmiddle" alt="01 /">&nbsp; Ошибка 43 на мобильно-десктопных картах (нет HWID и флага RM)<br>

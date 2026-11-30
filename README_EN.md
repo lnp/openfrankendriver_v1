@@ -46,7 +46,7 @@
     </tr>
     <tr>
       <td width="224" align="center" valign="middle">
-        <img src="assets/kpi_stock_info_en.svg" width="212" alt="~988 MiB, 43 .inf, ~4–5 min">
+        <img src="assets/kpi_stock_time_en.svg" width="212" alt="~5 min, ~988 MiB, 43 .inf">
       </td>
       <td valign="middle">
         <img src="assets/tag_r1.svg" height="16" align="absmiddle" alt="01 /">&nbsp; Stops mobile-on-desktop mutant GPUs with Error 43 (missing HWID/RM flag)<br>
