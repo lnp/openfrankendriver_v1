@@ -40,22 +40,16 @@ OpenFrankenDriver v1 использует штатный установщик NV
 
 ## 3. Что уже реализовано в v1 и куда развивать проект дальше
 
-### Уже сделано (`621.40.1 WHQL`)
-- Удаление Store AppX и `cplAppxPackageInstall` (`Dism.exe`) из `DisplayDriver.nvi` и каталога `Display.Driver\NVCPL`.
-- Отключение `removeCPLInstallData` + автономная `Display.NVCPL` через `install_helper.c`.
+### Уже сделано (`621.40.1+ WHQL`)
+- Удаление Store AppX и `cplAppxPackageInstall` (`Dism.exe`) из `DisplayDriver.nvi` и каталога `Display.Driver\NVCPL`, а также синхронной очистки через `powershell.exe` и онлайн-задержек `presentations.cfg` / `NGXUpdater`.
+- Отключение `removeCPLInstallData` + автономная `Display.NVCPL` через `install_helper.c` (с поддержкой `.appx`/`.msix`/`.appxbundle`/`.msixbundle`, автосинхронизацией версии и проверкой PE-импортов через `pefile`).
 - Защита SSD от телеметрии `_nvtopps` (`disableNvtoppsSSDBug`).
-- Временная распаковка `.dl_` / `.ex_` / `.sy_` при генерации `nv_disp.cat` (исправление ошибки `0xE000024B`) и дедупликация `<HASH>`-тегов.
-- Опция `--slim` (удаление `NvApp` / `ShadowPlay` / `FrameViewSDK` / `NvTelemetry` / `NvContainer` / `NvVAD` / `PPC` с сохранением EULA).
+- Временная распаковка `.dl_` / `.ex_` / `.sy_` при генерации `nv_disp.cat` (`CatalogVersion=2`, SHA256, `try/finally`) и дедупликация `<HASH>`-тегов.
+- Облегчённый профиль (`slim`) по умолчанию с автодетекцией `IsNvAppComponent="true"` (удаление `NvApp` / `ShadowPlay` / `FrameViewSDK` / `NvTelemetry` / `NvContainer` / `NvVAD` / `PPC` / `NVPCF` с сохранением EULA; откат через `--full`).
+- Удаление 42 OEM `.inf` и ~610 МБ WSL2-бинарников по умолчанию (откат через `--keep-oem-infs` / `--keep-wsl`).
+- Нормализованная схема `data/devices.json` (`profiles` с пулом доноров + единый `devices`) и устойчивый `scripts/inject.py` (автодетект кодировки, перенос строк `\`, динамический `[Manufacturer]`, строгая вставка в `[Strings]`, без silent-fallback).
+- XML DOM-патчинг через `ElementTree`, расширенный `Smoke Gate` (замыкание зависимостей, `[SourceDisksFiles]` на диске, инварианты `DisplayDriver.nvi`), режим `--audit` для новых релизов NVIDIA и оффлайн-тесты `tests/` (`unittest`).
 - Динамическое извлечение 7zSD-стаба из оригинального `PackageLauncher.exe` (работает через `pefile` или бинарный fallback).
 
-### Приоритетные направления дальнейшего развития v1
-1. **Радикальное ускорение старта `NVI2` (главная гипотеза исследования):**
-   - Добавить опцию `--desktop-only`: удаление лишних OEM/ноутбучных `.inf` из `Display.Driver` (кроме `nv_dispi.inf` и опционально нужных подсемейств, предварительно перенося недостающие мутанты). Сокращение числа `.inf` с ~43 (>50 МБ) до нескольких штук должно резко сократить 1.5–3-минутный однопоточный парсинг в `NVI2.DLL`.
-   - Вырезать WSL2-библиотеки (`*.so`, `nvidia-smi` без `.exe`, ссылки на `nv_disp*`/WSL2 в INF) с опцией `--keep-wsl`, что уменьшит пакет на ~610–640 МБ, ускорит распаковку и `makecat`.
-   - Проверить конфигурацию `setup.cfg`, флаги запуска `setup.exe` / строки ресурсов `PackageLauncher.exe` и `NVI2.DLL` (`--slim` vs удаление лишних `<sub-package>`/кэширования `Installer2`, отключение сетевого `iframe` в UI-ресурсах или `0000.ui.forms`, влияние `.nvi`-атрибутов `preserveCache="false"` / `constraints`).
-2. **Укрепление парсера INF и устойчивости к новым релизам NVIDIA (> `621.40`):**
-   - Поддержка автодетекта кодировки INF (`UTF-16LE` с/без BOM, `UTF-8 BOM`, `latin1`), многострочных переносов `\`, корректной вставки строк строго внутрь `[Strings]` и динамического поиска таблиц моделей через `[Manufacturer]`.
-   - Защита от `CopyINF` с кавычками и удаления `nvppc.inf` при `--slim`, проверка PE-импортов извлечённых файлов `Display.NVCPL` и поддержка будущих `.msix` / `.msixbundle`.
-   - Проверка коллизий HWID мутантов с ноутбучными OEM INF (`nvlti.inf`, `nvaci.inf` и др.) и превентивный аудит новых фаз в `DisplayDriver.nvi` / `HDAudio.nvi` / `PhysX.nvi`.
-3. **Расширение `data/devices.json` и автоматические unit-тесты:**
-   - Покрыть `scripts/inject.py` и `scripts/build.py` оффлайн-тестами `unittest` на синтетических `.inf` / `.nvi` / `.appx`, чтобы проверка новых версий драйвера NVIDIA проходила за секунды до сборки `.exe`.
+### Дальнейшие возможные улучшения
+- Профилирование логов `NVInstaller2\LOG\` на чистых образах при появлении веток `625+` / `630+` и расширение `data/devices.json` новыми мутантовскими HWID по мере появления.

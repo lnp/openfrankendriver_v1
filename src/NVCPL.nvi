@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<nvi name="Display.NVCPL" title="${{title}}" version="${{version}}" versionText="${{version}}" timestamp="2026-11-06T00:00:00" disposition="default" hidden="false" installerMin="2.1002.158.1139" preserveCache="false">
+<nvi name="Display.NVCPL" title="${{title}}" version="${{version}}" versionText="${{version}}" timestamp="2026-11-06T00:00:00" disposition="default" hidden="false" installerMin="2.1002.158.1139" preserveCache="true">
 	<strings>
 		<string name="version" value="8.1.969.0"/>
 		<string name="AppPathsKey" value="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\nvcplui.exe"/>
@@ -19,6 +19,7 @@
 	</strings>
 	<dependencies>
 		<package type="after" package="Display.Driver"/>
+		<package type="requires" package="Display.Driver"/>
 	</dependencies>
 	<properties>
 		<bool name="FixedInstallLocation" value="true"/>
@@ -50,18 +51,20 @@
 			<addRegistry keyName="${{ContextMenuKey}}" type="REG_SZ" valueName="" value="${{MenuTitle}}"/>
 			<addRegistry keyName="${{ContextMenuKey}}" valueName="Icon" type="REG_SZ" value="${{InstallLocation}}\nvcplui.exe,0"/>
 			<addRegistry keyName="${{ContextMenuKey}}\command" type="REG_SZ" valueName="" value="&quot;${{InstallLocation}}\nvcplui.exe&quot;"/>
-			<addRegistry keyName="HKLM\SYSTEM\CurrentControlSet\Services\nvlddmkm\Parameters\Global\NVTweak" type="REG_DWORD" valueName="EnableNvcplUIOnDCH" value="1"/>
-			<addRegistry keyName="HKLM\SOFTWARE\NVIDIA Corporation\Global\NVTweak" type="REG_DWORD" valueName="EnableNvcplUIOnDCH" value="1"/>
+			<addRegistry keyName="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\nvlddmkm\Parameters\Global\NVTweak" type="REG_DWORD" valueName="EnableNvcplUIOnDCH" value="1"/>
+			<addRegistry keyName="HKEY_LOCAL_MACHINE\SOFTWARE\NVIDIA Corporation\Global\NVTweak" type="REG_DWORD" valueName="EnableNvcplUIOnDCH" value="1"/>
 		</standard>
-		<exe phase="removeControlPanelFiles" name="install_helper.exe" when="uninstall" progress="120" autoTick="200">
+		<exe phase="removeControlPanelFiles" name="install_helper.exe" when="uninstall" onError="ignore" progress="120" autoTick="200">
 			<arg value="/uninstall"/>
 			<success value="0"/>
 		</exe>
-		<standard phase="CleanupOnUninstall" when="uninstall">
+		<standard phase="CleanupOnUninstall" when="uninstall" onError="ignore">
 			<deleteFile target="${{InstallLocation}}\*.*"/>
 			<deleteDirectory target="${{InstallLocation}}"/>
 			<deleteRegistryKey keyName="${{AppPathsKey}}"/>
-			<deleteRegistryKey keyName="${{ContextMenuKey}}"/>
+			<deleteRegistryKeyTree keyName="${{ContextMenuKey}}"/>
+			<deleteRegistry keyName="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\nvlddmkm\Parameters\Global\NVTweak" valueName="EnableNvcplUIOnDCH"/>
+			<deleteRegistry keyName="HKEY_LOCAL_MACHINE\SOFTWARE\NVIDIA Corporation\Global\NVTweak" valueName="EnableNvcplUIOnDCH"/>
 		</standard>
 	</phases>
 </nvi>

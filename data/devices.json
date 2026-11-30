@@ -1,246 +1,480 @@
 {
-  "section_templates": {
-    "devices_17134": {
-      "Section001": "PCI\\VEN_10DE&DEV_1E04",
-      "Section015": "PCI\\VEN_10DE&DEV_2182",
-      "Section017": "PCI\\VEN_10DE&DEV_1F36&SUBSYS_10501028",
-      "Section040": "PCI\\VEN_10DE&DEV_2204",
-      "Section046": "PCI\\VEN_10DE&DEV_2230&SUBSYS_145910DE",
-      "Section056": "PCI\\VEN_10DE&DEV_2507",
-      "Section058": "PCI\\VEN_10DE&DEV_2689",
-      "Section060": "PCI\\VEN_10DE&DEV_2684",
-      "Section062": "PCI\\VEN_10DE&DEV_27B0&SUBSYS_16FA10DE",
-      "Section064": "PCI\\VEN_10DE&DEV_26B1&SUBSYS_16A110DE",
-      "Section094": "PCI\\VEN_10DE&DEV_2B85"
-    },
-    "devices_26200": {
-      "Section002": "PCI\\VEN_10DE&DEV_1E04",
-      "Section016": "PCI\\VEN_10DE&DEV_2182",
-      "Section018": "PCI\\VEN_10DE&DEV_1F36&SUBSYS_10501028",
-      "Section041": "PCI\\VEN_10DE&DEV_2204",
-      "Section047": "PCI\\VEN_10DE&DEV_2230&SUBSYS_145910DE",
-      "Section057": "PCI\\VEN_10DE&DEV_2507",
-      "Section059": "PCI\\VEN_10DE&DEV_2689",
-      "Section061": "PCI\\VEN_10DE&DEV_2684",
-      "Section063": "PCI\\VEN_10DE&DEV_27B0&SUBSYS_16FA10DE",
-      "Section065": "PCI\\VEN_10DE&DEV_26B1&SUBSYS_16A110DE",
-      "Section095": "PCI\\VEN_10DE&DEV_2B85"
-    }
+  "profiles": {
+    "turing_geforce": [
+      "PCI\\VEN_10DE&DEV_1E04",
+      "PCI\\VEN_10DE&DEV_1E02",
+      "PCI\\VEN_10DE&DEV_1E07"
+    ],
+    "turing_gtx": [
+      "PCI\\VEN_10DE&DEV_2182",
+      "PCI\\VEN_10DE&DEV_2184",
+      "PCI\\VEN_10DE&DEV_1F0A"
+    ],
+    "turing_quadro_mobile": [
+      "PCI\\VEN_10DE&DEV_1F36&SUBSYS_10501028",
+      "PCI\\VEN_10DE&DEV_1E30"
+    ],
+    "ampere_geforce": [
+      "PCI\\VEN_10DE&DEV_2204",
+      "PCI\\VEN_10DE&DEV_2206",
+      "PCI\\VEN_10DE&DEV_2203"
+    ],
+    "ampere_workstation": [
+      "PCI\\VEN_10DE&DEV_2230&SUBSYS_145910DE",
+      "PCI\\VEN_10DE&DEV_2231&SUBSYS_147E10DE",
+      "PCI\\VEN_10DE&DEV_24B0&SUBSYS_14AD10DE"
+    ],
+    "ampere_rtx3050": [
+      "PCI\\VEN_10DE&DEV_2507",
+      "PCI\\VEN_10DE&DEV_2508"
+    ],
+    "ada_geforce_mid": [
+      "PCI\\VEN_10DE&DEV_2689",
+      "PCI\\VEN_10DE&DEV_2702",
+      "PCI\\VEN_10DE&DEV_2685"
+    ],
+    "ada_geforce_high": [
+      "PCI\\VEN_10DE&DEV_2684",
+      "PCI\\VEN_10DE&DEV_2704"
+    ],
+    "ada_workstation_mid": [
+      "PCI\\VEN_10DE&DEV_27B0&SUBSYS_16FA10DE",
+      "PCI\\VEN_10DE&DEV_27B1&SUBSYS_180C10DE"
+    ],
+    "ada_workstation_high": [
+      "PCI\\VEN_10DE&DEV_26B1&SUBSYS_16A110DE",
+      "PCI\\VEN_10DE&DEV_26B2&SUBSYS_17FA10DE"
+    ],
+    "blackwell_geforce": [
+      "PCI\\VEN_10DE&DEV_2B85",
+      "PCI\\VEN_10DE&DEV_2C02",
+      "PCI\\VEN_10DE&DEV_2C05"
+    ],
+    "blackwell_workstation": [
+      "PCI\\VEN_10DE&DEV_2BB3&SUBSYS_204D10DE",
+      "PCI\\VEN_10DE&DEV_2BB1&SUBSYS_204B10DE"
+    ]
   },
-  "devices_17134": [
-    "%NVIDIA_DEV.1E93%           = Section001, PCI\\VEN_10DE&DEV_1E93",
-    "%NVIDIA_DEV.1E93.0000.10DE% = Section001, PCI\\VEN_10DE&DEV_1E93&SUBSYS_000010DE",
-    "%NVIDIA_DEV.1ED3%           = Section001, PCI\\VEN_10DE&DEV_1ED3",
-    "%NVIDIA_DEV.1E90%           = Section001, PCI\\VEN_10DE&DEV_1E90",
-    "%NVIDIA_DEV.1E90.0000.10DE% = Section001, PCI\\VEN_10DE&DEV_1E90&SUBSYS_000010DE",
-    "%NVIDIA_DEV.1ED0%           = Section001, PCI\\VEN_10DE&DEV_1ED0",
-    "%NVIDIA_DEV.1E91%           = Section001, PCI\\VEN_10DE&DEV_1E91",
-    "%NVIDIA_DEV.1ED1%           = Section001, PCI\\VEN_10DE&DEV_1ED1",
-    "%NVIDIA_DEV.1F10%           = Section001, PCI\\VEN_10DE&DEV_1F10",
-    "%NVIDIA_DEV.1F14%           = Section001, PCI\\VEN_10DE&DEV_1F14",
-    "%NVIDIA_DEV.1F14.0000.10DE% = Section001, PCI\\VEN_10DE&DEV_1F14&SUBSYS_000010DE",
-    "%NVIDIA_DEV.1F50%           = Section001, PCI\\VEN_10DE&DEV_1F50",
-    "%NVIDIA_DEV.1F54%           = Section001, PCI\\VEN_10DE&DEV_1F54",
-    "%NVIDIA_DEV.1F11%           = Section001, PCI\\VEN_10DE&DEV_1F11",
-    "%NVIDIA_DEV.1F12%           = Section001, PCI\\VEN_10DE&DEV_1F12",
-    "%NVIDIA_DEV.1F15%           = Section001, PCI\\VEN_10DE&DEV_1F15",
-    "%NVIDIA_DEV.1F51%           = Section001, PCI\\VEN_10DE&DEV_1F51",
-    "%NVIDIA_DEV.1F52%           = Section001, PCI\\VEN_10DE&DEV_1F52",
-    "%NVIDIA_DEV.1F55%           = Section001, PCI\\VEN_10DE&DEV_1F55",
-    "%NVIDIA_DEV.25AD.3AF8.17AA% = Section001, PCI\\VEN_10DE&DEV_25AD&SUBSYS_3AF817AA",
-    "%NVIDIA_DEV.1F36.0000.10DE% = Section017, PCI\\VEN_10DE&DEV_1F36&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2191.0000.10DE% = Section015, PCI\\VEN_10DE&DEV_2191&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2420.0000.10DE% = Section040, PCI\\VEN_10DE&DEV_2420&SUBSYS_000010DE",
-    "%NVIDIA_DEV.249C.0000.0000% = Section040, PCI\\VEN_10DE&DEV_249C&SUBSYS_00000000",
-    "%NVIDIA_DEV.249C.0000.10DE% = Section040, PCI\\VEN_10DE&DEV_249C&SUBSYS_000010DE",
-    "%NVIDIA_DEV.249C.4449.4D50% = Section040, PCI\\VEN_10DE&DEV_249C&SUBSYS_44494D50",
-    "%NVIDIA_DEV.24B6.0000.10DE% = Section046, PCI\\VEN_10DE&DEV_24B6&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2438.0000.10DE% = Section046, PCI\\VEN_10DE&DEV_2438&SUBSYS_000010DE",
-    "%NVIDIA_DEV.24A0.0000.10DE% = Section040, PCI\\VEN_10DE&DEV_24A0&SUBSYS_000010DE",
-    "%NVIDIA_DEV.249D.0000.0000% = Section040, PCI\\VEN_10DE&DEV_249D&SUBSYS_00000000",
-    "%NVIDIA_DEV.249D.0000.10DE% = Section040, PCI\\VEN_10DE&DEV_249D&SUBSYS_000010DE",
-    "%NVIDIA_DEV.249D.4449.4D50% = Section040, PCI\\VEN_10DE&DEV_249D&SUBSYS_44494D50",
-    "%NVIDIA_DEV.24DD.7509.1558% = Section040, PCI\\VEN_10DE&DEV_24DD&SUBSYS_75091558",
-    "%NVIDIA_DEV.24B7.0000.10DE% = Section046, PCI\\VEN_10DE&DEV_24B7&SUBSYS_000010DE",
-    "%NVIDIA_DEV.24BA.0000.10DE% = Section046, PCI\\VEN_10DE&DEV_24BA&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2501.397E.1462% = Section040, PCI\\VEN_10DE&DEV_2501&SUBSYS_397E1462",
-    "%NVIDIA_DEV.2520.0000.10DE% = Section040, PCI\\VEN_10DE&DEV_2520&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2520.4449.4D50% = Section040, PCI\\VEN_10DE&DEV_2520&SUBSYS_44494D50",
-    "%NVIDIA_DEV.2521.0000.10DE% = Section040, PCI\\VEN_10DE&DEV_2521&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2501.87E8.1043% = Section040, PCI\\VEN_10DE&DEV_2501&SUBSYS_87E81043",
-    "%NVIDIA_DEV.2501.87EC.1043% = Section040, PCI\\VEN_10DE&DEV_2501&SUBSYS_87EC1043",
-    "%NVIDIA_DEV.25A5.0000.10DE% = Section056, PCI\\VEN_10DE&DEV_25A5&SUBSYS_000010DE",
-    "%NVIDIA_DEV.25A2.0000.10DE% = Section056, PCI\\VEN_10DE&DEV_25A2&SUBSYS_000010DE",
-    "%NVIDIA_DEV.25A0.0000.10DE% = Section056, PCI\\VEN_10DE&DEV_25A0&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2523.0000.10DE% = Section056, PCI\\VEN_10DE&DEV_2523&SUBSYS_000010DE",
-    "%NVIDIA_DEV.25B8.0000.10DE% = Section046, PCI\\VEN_10DE&DEV_25B8&SUBSYS_000010DE",
-    "%NVIDIA_DEV.25B8.106C.1043% = Section046, PCI\\VEN_10DE&DEV_25B8&SUBSYS_106C1043",
-    "%NVIDIA_DEV.25BA.0000.10DE% = Section046, PCI\\VEN_10DE&DEV_25BA&SUBSYS_000010DE",
-    "%NVIDIA_DEV.25FA.0000.10DE% = Section046, PCI\\VEN_10DE&DEV_25FA&SUBSYS_000010DE",
-    "%NVIDIA_DEV.25BC.0000.10DE% = Section046, PCI\\VEN_10DE&DEV_25BC&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2717.0000.10DE% = Section060, PCI\\VEN_10DE&DEV_2717&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2757.0000.10DE% = Section060, PCI\\VEN_10DE&DEV_2757&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2730.0000.10DE% = Section064, PCI\\VEN_10DE&DEV_2730&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2C38.0000.10DE% = Section064, PCI\\VEN_10DE&DEV_2C38&SUBSYS_000010DE",
-    "%NVIDIA_DEV.27A0.0000.10DE% = Section060, PCI\\VEN_10DE&DEV_27A0&SUBSYS_000010DE",
-    "%NVIDIA_DEV.27E0.0000.10DE% = Section060, PCI\\VEN_10DE&DEV_27E0&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2820.0000.10DE% = Section058, PCI\\VEN_10DE&DEV_2820&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2860.0000.10DE% = Section058, PCI\\VEN_10DE&DEV_2860&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2860.1731.1025% = Section058, PCI\\VEN_10DE&DEV_2860&SUBSYS_17311025",
-    "%NVIDIA_DEV.27BA.0000.10DE% = Section062, PCI\\VEN_10DE&DEV_27BA&SUBSYS_000010DE",
-    "%NVIDIA_DEV.27BB.0000.10DE% = Section062, PCI\\VEN_10DE&DEV_27BB&SUBSYS_000010DE",
-    "%NVIDIA_DEV.28A1.0000.10DE% = Section058, PCI\\VEN_10DE&DEV_28A1&SUBSYS_000010DE",
-    "%NVIDIA_DEV.28A0.0000.10DE% = Section058, PCI\\VEN_10DE&DEV_28A0&SUBSYS_000010DE",
-    "%NVIDIA_DEV.28B8.0000.10DE% = Section062, PCI\\VEN_10DE&DEV_28B8&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2C18.0000.10DE% = Section094, PCI\\VEN_10DE&DEV_2C18&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2C2C.0CCC.1028% = Section094, PCI\\VEN_10DE&DEV_2C2C&SUBSYS_0CCC1028",
-    "%NVIDIA_DEV.2D00.0000.0000% = Section094, PCI\\VEN_10DE&DEV_2D00&SUBSYS_00000000",
-    "%NVIDIA_DEV.24B8.0000.10DE% = Section040, PCI\\VEN_10DE&DEV_24B8&SUBSYS_000010DE",
-    "%NVIDIA_DEV.24B8.0000.0000% = Section040, PCI\\VEN_10DE&DEV_24B8&SUBSYS_00000000",
-    "%NVIDIA_DEV.2521.0000.0000% = Section040, PCI\\VEN_10DE&DEV_2521&SUBSYS_00000000"
-  ],
-  "devices_26200": [
-    "%NVIDIA_DEV.1E93%           = Section002, PCI\\VEN_10DE&DEV_1E93",
-    "%NVIDIA_DEV.1E93.0000.10DE% = Section002, PCI\\VEN_10DE&DEV_1E93&SUBSYS_000010DE",
-    "%NVIDIA_DEV.1ED3%           = Section002, PCI\\VEN_10DE&DEV_1ED3",
-    "%NVIDIA_DEV.1E90%           = Section002, PCI\\VEN_10DE&DEV_1E90",
-    "%NVIDIA_DEV.1E90.0000.10DE% = Section002, PCI\\VEN_10DE&DEV_1E90&SUBSYS_000010DE",
-    "%NVIDIA_DEV.1ED0%           = Section002, PCI\\VEN_10DE&DEV_1ED0",
-    "%NVIDIA_DEV.1E91%           = Section002, PCI\\VEN_10DE&DEV_1E91",
-    "%NVIDIA_DEV.1ED1%           = Section002, PCI\\VEN_10DE&DEV_1ED1",
-    "%NVIDIA_DEV.1F10%           = Section002, PCI\\VEN_10DE&DEV_1F10",
-    "%NVIDIA_DEV.1F14%           = Section002, PCI\\VEN_10DE&DEV_1F14",
-    "%NVIDIA_DEV.1F14.0000.10DE% = Section002, PCI\\VEN_10DE&DEV_1F14&SUBSYS_000010DE",
-    "%NVIDIA_DEV.1F50%           = Section002, PCI\\VEN_10DE&DEV_1F50",
-    "%NVIDIA_DEV.1F54%           = Section002, PCI\\VEN_10DE&DEV_1F54",
-    "%NVIDIA_DEV.1F11%           = Section002, PCI\\VEN_10DE&DEV_1F11",
-    "%NVIDIA_DEV.1F12%           = Section002, PCI\\VEN_10DE&DEV_1F12",
-    "%NVIDIA_DEV.1F15%           = Section002, PCI\\VEN_10DE&DEV_1F15",
-    "%NVIDIA_DEV.1F51%           = Section002, PCI\\VEN_10DE&DEV_1F51",
-    "%NVIDIA_DEV.1F52%           = Section002, PCI\\VEN_10DE&DEV_1F52",
-    "%NVIDIA_DEV.1F55%           = Section002, PCI\\VEN_10DE&DEV_1F55",
-    "%NVIDIA_DEV.25AD.3AF8.17AA% = Section002, PCI\\VEN_10DE&DEV_25AD&SUBSYS_3AF817AA",
-    "%NVIDIA_DEV.1F36.0000.10DE% = Section018, PCI\\VEN_10DE&DEV_1F36&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2191.0000.10DE% = Section016, PCI\\VEN_10DE&DEV_2191&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2420.0000.10DE% = Section041, PCI\\VEN_10DE&DEV_2420&SUBSYS_000010DE",
-    "%NVIDIA_DEV.249C.0000.0000% = Section041, PCI\\VEN_10DE&DEV_249C&SUBSYS_00000000",
-    "%NVIDIA_DEV.249C.0000.10DE% = Section041, PCI\\VEN_10DE&DEV_249C&SUBSYS_000010DE",
-    "%NVIDIA_DEV.249C.4449.4D50% = Section041, PCI\\VEN_10DE&DEV_249C&SUBSYS_44494D50",
-    "%NVIDIA_DEV.24B6.0000.10DE% = Section047, PCI\\VEN_10DE&DEV_24B6&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2438.0000.10DE% = Section047, PCI\\VEN_10DE&DEV_2438&SUBSYS_000010DE",
-    "%NVIDIA_DEV.24A0.0000.10DE% = Section041, PCI\\VEN_10DE&DEV_24A0&SUBSYS_000010DE",
-    "%NVIDIA_DEV.249D.0000.0000% = Section041, PCI\\VEN_10DE&DEV_249D&SUBSYS_00000000",
-    "%NVIDIA_DEV.249D.0000.10DE% = Section041, PCI\\VEN_10DE&DEV_249D&SUBSYS_000010DE",
-    "%NVIDIA_DEV.249D.4449.4D50% = Section041, PCI\\VEN_10DE&DEV_249D&SUBSYS_44494D50",
-    "%NVIDIA_DEV.24DD.7509.1558% = Section041, PCI\\VEN_10DE&DEV_24DD&SUBSYS_75091558",
-    "%NVIDIA_DEV.24B7.0000.10DE% = Section047, PCI\\VEN_10DE&DEV_24B7&SUBSYS_000010DE",
-    "%NVIDIA_DEV.24BA.0000.10DE% = Section047, PCI\\VEN_10DE&DEV_24BA&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2501.397E.1462% = Section041, PCI\\VEN_10DE&DEV_2501&SUBSYS_397E1462",
-    "%NVIDIA_DEV.2520.0000.10DE% = Section041, PCI\\VEN_10DE&DEV_2520&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2520.4449.4D50% = Section041, PCI\\VEN_10DE&DEV_2520&SUBSYS_44494D50",
-    "%NVIDIA_DEV.2521.0000.10DE% = Section041, PCI\\VEN_10DE&DEV_2521&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2501.87E8.1043% = Section041, PCI\\VEN_10DE&DEV_2501&SUBSYS_87E81043",
-    "%NVIDIA_DEV.2501.87EC.1043% = Section041, PCI\\VEN_10DE&DEV_2501&SUBSYS_87EC1043",
-    "%NVIDIA_DEV.25A5.0000.10DE% = Section057, PCI\\VEN_10DE&DEV_25A5&SUBSYS_000010DE",
-    "%NVIDIA_DEV.25A2.0000.10DE% = Section057, PCI\\VEN_10DE&DEV_25A2&SUBSYS_000010DE",
-    "%NVIDIA_DEV.25A0.0000.10DE% = Section057, PCI\\VEN_10DE&DEV_25A0&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2523.0000.10DE% = Section057, PCI\\VEN_10DE&DEV_2523&SUBSYS_000010DE",
-    "%NVIDIA_DEV.25B8.0000.10DE% = Section047, PCI\\VEN_10DE&DEV_25B8&SUBSYS_000010DE",
-    "%NVIDIA_DEV.25B8.106C.1043% = Section047, PCI\\VEN_10DE&DEV_25B8&SUBSYS_106C1043",
-    "%NVIDIA_DEV.25BA.0000.10DE% = Section047, PCI\\VEN_10DE&DEV_25BA&SUBSYS_000010DE",
-    "%NVIDIA_DEV.25FA.0000.10DE% = Section047, PCI\\VEN_10DE&DEV_25FA&SUBSYS_000010DE",
-    "%NVIDIA_DEV.25BC.0000.10DE% = Section047, PCI\\VEN_10DE&DEV_25BC&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2717.0000.10DE% = Section061, PCI\\VEN_10DE&DEV_2717&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2757.0000.10DE% = Section061, PCI\\VEN_10DE&DEV_2757&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2730.0000.10DE% = Section065, PCI\\VEN_10DE&DEV_2730&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2C38.0000.10DE% = Section065, PCI\\VEN_10DE&DEV_2C38&SUBSYS_000010DE",
-    "%NVIDIA_DEV.27A0.0000.10DE% = Section061, PCI\\VEN_10DE&DEV_27A0&SUBSYS_000010DE",
-    "%NVIDIA_DEV.27E0.0000.10DE% = Section061, PCI\\VEN_10DE&DEV_27E0&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2820.0000.10DE% = Section059, PCI\\VEN_10DE&DEV_2820&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2860.0000.10DE% = Section059, PCI\\VEN_10DE&DEV_2860&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2860.1731.1025% = Section059, PCI\\VEN_10DE&DEV_2860&SUBSYS_17311025",
-    "%NVIDIA_DEV.27BA.0000.10DE% = Section063, PCI\\VEN_10DE&DEV_27BA&SUBSYS_000010DE",
-    "%NVIDIA_DEV.27BB.0000.10DE% = Section063, PCI\\VEN_10DE&DEV_27BB&SUBSYS_000010DE",
-    "%NVIDIA_DEV.28A1.0000.10DE% = Section059, PCI\\VEN_10DE&DEV_28A1&SUBSYS_000010DE",
-    "%NVIDIA_DEV.28A0.0000.10DE% = Section059, PCI\\VEN_10DE&DEV_28A0&SUBSYS_000010DE",
-    "%NVIDIA_DEV.28B8.0000.10DE% = Section063, PCI\\VEN_10DE&DEV_28B8&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2C18.0000.10DE% = Section095, PCI\\VEN_10DE&DEV_2C18&SUBSYS_000010DE",
-    "%NVIDIA_DEV.2C2C.0CCC.1028% = Section095, PCI\\VEN_10DE&DEV_2C2C&SUBSYS_0CCC1028",
-    "%NVIDIA_DEV.2D00.0000.0000% = Section095, PCI\\VEN_10DE&DEV_2D00&SUBSYS_00000000",
-    "%NVIDIA_DEV.24B8.0000.10DE% = Section041, PCI\\VEN_10DE&DEV_24B8&SUBSYS_000010DE",
-    "%NVIDIA_DEV.24B8.0000.0000% = Section041, PCI\\VEN_10DE&DEV_24B8&SUBSYS_00000000",
-    "%NVIDIA_DEV.2521.0000.0000% = Section041, PCI\\VEN_10DE&DEV_2521&SUBSYS_00000000"
-  ],
-  "strings": [
-    "NVIDIA_DEV.1E93 = \"NVIDIA GeForce RTX 2080 Super\"",
-    "NVIDIA_DEV.1E93.0000.10DE = \"NVIDIA GeForce RTX 2080m Super\"",
-    "NVIDIA_DEV.1ED3 = \"NVIDIA GeForce RTX 2080 Super\"",
-    "NVIDIA_DEV.1E90 = \"NVIDIA GeForce RTX 2080\"",
-    "NVIDIA_DEV.1E90.0000.10DE = \"NVIDIA GeForce RTX 2080m\"",
-    "NVIDIA_DEV.1ED0 = \"NVIDIA GeForce RTX 2080\"",
-    "NVIDIA_DEV.1E91 = \"NVIDIA GeForce RTX 2070 Super\"",
-    "NVIDIA_DEV.1ED1 = \"NVIDIA GeForce RTX 2070 Super\"",
-    "NVIDIA_DEV.1F10 = \"NVIDIA GeForce RTX 2070\"",
-    "NVIDIA_DEV.1F14 = \"NVIDIA GeForce RTX 2070\"",
-    "NVIDIA_DEV.1F14.0000.10DE = \"NVIDIA GeForce RTX 2070m\"",
-    "NVIDIA_DEV.1F50 = \"NVIDIA GeForce RTX 2070\"",
-    "NVIDIA_DEV.1F54 = \"NVIDIA GeForce RTX 2070\"",
-    "NVIDIA_DEV.1F11 = \"NVIDIA GeForce RTX 2060\"",
-    "NVIDIA_DEV.1F12 = \"NVIDIA GeForce RTX 2060\"",
-    "NVIDIA_DEV.1F15 = \"NVIDIA GeForce RTX 2060\"",
-    "NVIDIA_DEV.1F51 = \"NVIDIA GeForce RTX 2060\"",
-    "NVIDIA_DEV.1F52 = \"NVIDIA GeForce RTX 2060\"",
-    "NVIDIA_DEV.1F55 = \"NVIDIA GeForce RTX 2060\"",
-    "NVIDIA_DEV.25AD.3AF8.17AA = \"NVIDIA GeForce RTX 2050\"",
-    "NVIDIA_DEV.1F36.0000.10DE = \"NVIDIA Quadro RTX 3000\"",
-    "NVIDIA_DEV.2191.0000.10DE = \"NVIDIA GeForce GTX 1660m Ti\"",
-    "NVIDIA_DEV.2420.0000.10DE = \"NVIDIA GeForce RTX 3080m Ti\"",
-    "NVIDIA_DEV.249C.0000.0000 = \"NVIDIA GeForce RTX 3080m\"",
-    "NVIDIA_DEV.249C.0000.10DE = \"NVIDIA GeForce RTX 3080m\"",
-    "NVIDIA_DEV.249C.4449.4D50 = \"NVIDIA GeForce RTX 3080m\"",
-    "NVIDIA_DEV.24B6.0000.10DE = \"NVIDIA RTX A5000m\"",
-    "NVIDIA_DEV.2438.0000.10DE = \"NVIDIA RTX A5500m\"",
-    "NVIDIA_DEV.24A0.0000.10DE = \"NVIDIA GeForce RTX 3070m Ti\"",
-    "NVIDIA_DEV.249D.0000.0000 = \"NVIDIA GeForce RTX 3070m\"",
-    "NVIDIA_DEV.249D.0000.10DE = \"NVIDIA GeForce RTX 3070m\"",
-    "NVIDIA_DEV.249D.4449.4D50 = \"NVIDIA GeForce RTX 3070m\"",
-    "NVIDIA_DEV.24DD.7509.1558 = \"NVIDIA GeForce RTX 3070m\"",
-    "NVIDIA_DEV.24B7.0000.10DE = \"NVIDIA RTX A4000m\"",
-    "NVIDIA_DEV.24BA.0000.10DE = \"NVIDIA RTX A4500m\"",
-    "NVIDIA_DEV.2501.397E.1462 = \"NVIDIA GeForce RTX 3060 SUPER\"",
-    "NVIDIA_DEV.2520.0000.10DE = \"NVIDIA GeForce RTX 3060m\"",
-    "NVIDIA_DEV.2520.4449.4D50 = \"NVIDIA GeForce RTX 3060m\"",
-    "NVIDIA_DEV.2521.0000.10DE = \"NVIDIA GeForce RTX 3060m\"",
-    "NVIDIA_DEV.2501.87E8.1043 = \"NVIDIA GeForce RTX 3060m\"",
-    "NVIDIA_DEV.2501.87EC.1043 = \"NVIDIA GeForce RTX 3060m\"",
-    "NVIDIA_DEV.25A5.0000.10DE = \"NVIDIA GeForce RTX 3050m\"",
-    "NVIDIA_DEV.25A2.0000.10DE = \"NVIDIA GeForce RTX 3050m\"",
-    "NVIDIA_DEV.25A0.0000.10DE = \"NVIDIA GeForce RTX 3050m Ti\"",
-    "NVIDIA_DEV.2523.0000.10DE = \"NVIDIA GeForce RTX 3050m Ti\"",
-    "NVIDIA_DEV.25B8.0000.10DE = \"NVIDIA RTX A2000m\"",
-    "NVIDIA_DEV.25B8.106C.1043 = \"NVIDIA RTX A2000m\"",
-    "NVIDIA_DEV.25BA.0000.10DE = \"NVIDIA RTX A2000m\"",
-    "NVIDIA_DEV.25FA.0000.10DE = \"NVIDIA RTX A2000m\"",
-    "NVIDIA_DEV.25BC.0000.10DE = \"NVIDIA RTX A1000m\"",
-    "NVIDIA_DEV.2717.0000.10DE = \"NVIDIA GeForce RTX 4090m\"",
-    "NVIDIA_DEV.2757.0000.10DE = \"NVIDIA GeForce RTX 4090m\"",
-    "NVIDIA_DEV.2730.0000.10DE = \"NVIDIA RTX 5000 Ada Generation Laptop GPU\"",
-    "NVIDIA_DEV.2C38.0000.10DE = \"NVIDIA RTX PRO 5000 Blackwell Generation Laptop GPU\"",
-    "NVIDIA_DEV.27A0.0000.10DE = \"NVIDIA GeForce RTX 4080m\"",
-    "NVIDIA_DEV.27E0.0000.10DE = \"NVIDIA GeForce RTX 4080m\"",
-    "NVIDIA_DEV.2820.0000.10DE = \"NVIDIA GeForce RTX 4070m\"",
-    "NVIDIA_DEV.2860.0000.10DE = \"NVIDIA GeForce RTX 4070m\"",
-    "NVIDIA_DEV.2860.1731.1025 = \"NVIDIA GeForce RTX 4070m\"",
-    "NVIDIA_DEV.27BA.0000.10DE = \"NVIDIA RTX 4000 Ada Generation Laptop GPU\"",
-    "NVIDIA_DEV.27BB.0000.10DE = \"NVIDIA RTX 3500 Ada Generation Laptop GPU\"",
-    "NVIDIA_DEV.28A1.0000.10DE = \"NVIDIA GeForce RTX 4050m\"",
-    "NVIDIA_DEV.28A0.0000.10DE = \"NVIDIA GeForce RTX 4060m\"",
-    "NVIDIA_DEV.28B8.0000.10DE = \"NVIDIA RTX 2000 Ada Generation Laptop GPU\"",
-    "NVIDIA_DEV.2C18.0000.10DE = \"NVIDIA GeForce RTX 5090m\"",
-    "NVIDIA_DEV.2C2C.0CCC.1028 = \"NVIDIA GeForce RTX 5080m\"",
-    "NVIDIA_DEV.2D00.0000.0000 = \"NVIDIA GeForce RTX 5060m\"",
-    "NVIDIA_DEV.24B8.0000.10DE = \"NVIDIA RTX A3000 Laptop GPU\"",
-    "NVIDIA_DEV.24B8.0000.0000 = \"NVIDIA RTX A3000 Laptop GPU\"",
-    "NVIDIA_DEV.2521.0000.0000 = \"NVIDIA GeForce RTX 3060m\""
+  "devices": [
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_1E93",
+      "name": "NVIDIA GeForce RTX 2080 Super",
+      "profile": "turing_geforce",
+      "token": "NVIDIA_DEV.1E93"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_1E93&SUBSYS_000010DE",
+      "name": "NVIDIA GeForce RTX 2080m Super",
+      "profile": "turing_geforce",
+      "token": "NVIDIA_DEV.1E93.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_1ED3",
+      "name": "NVIDIA GeForce RTX 2080 Super",
+      "profile": "turing_geforce",
+      "token": "NVIDIA_DEV.1ED3"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_1E90",
+      "name": "NVIDIA GeForce RTX 2080",
+      "profile": "turing_geforce",
+      "token": "NVIDIA_DEV.1E90"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_1E90&SUBSYS_000010DE",
+      "name": "NVIDIA GeForce RTX 2080m",
+      "profile": "turing_geforce",
+      "token": "NVIDIA_DEV.1E90.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_1ED0",
+      "name": "NVIDIA GeForce RTX 2080",
+      "profile": "turing_geforce",
+      "token": "NVIDIA_DEV.1ED0"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_1E91",
+      "name": "NVIDIA GeForce RTX 2070 Super",
+      "profile": "turing_geforce",
+      "token": "NVIDIA_DEV.1E91"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_1ED1",
+      "name": "NVIDIA GeForce RTX 2070 Super",
+      "profile": "turing_geforce",
+      "token": "NVIDIA_DEV.1ED1"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_1F10",
+      "name": "NVIDIA GeForce RTX 2070",
+      "profile": "turing_geforce",
+      "token": "NVIDIA_DEV.1F10"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_1F14",
+      "name": "NVIDIA GeForce RTX 2070",
+      "profile": "turing_geforce",
+      "token": "NVIDIA_DEV.1F14"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_1F14&SUBSYS_000010DE",
+      "name": "NVIDIA GeForce RTX 2070m",
+      "profile": "turing_geforce",
+      "token": "NVIDIA_DEV.1F14.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_1F50",
+      "name": "NVIDIA GeForce RTX 2070",
+      "profile": "turing_geforce",
+      "token": "NVIDIA_DEV.1F50"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_1F54",
+      "name": "NVIDIA GeForce RTX 2070",
+      "profile": "turing_geforce",
+      "token": "NVIDIA_DEV.1F54"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_1F11",
+      "name": "NVIDIA GeForce RTX 2060",
+      "profile": "turing_geforce",
+      "token": "NVIDIA_DEV.1F11"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_1F12",
+      "name": "NVIDIA GeForce RTX 2060",
+      "profile": "turing_geforce",
+      "token": "NVIDIA_DEV.1F12"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_1F15",
+      "name": "NVIDIA GeForce RTX 2060",
+      "profile": "turing_geforce",
+      "token": "NVIDIA_DEV.1F15"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_1F51",
+      "name": "NVIDIA GeForce RTX 2060",
+      "profile": "turing_geforce",
+      "token": "NVIDIA_DEV.1F51"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_1F52",
+      "name": "NVIDIA GeForce RTX 2060",
+      "profile": "turing_geforce",
+      "token": "NVIDIA_DEV.1F52"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_1F55",
+      "name": "NVIDIA GeForce RTX 2060",
+      "profile": "turing_geforce",
+      "token": "NVIDIA_DEV.1F55"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_25AD&SUBSYS_3AF817AA",
+      "name": "NVIDIA GeForce RTX 2050",
+      "profile": "ampere_rtx3050",
+      "token": "NVIDIA_DEV.25AD.3AF8.17AA"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_1F36&SUBSYS_000010DE",
+      "name": "NVIDIA Quadro RTX 3000",
+      "profile": "turing_quadro_mobile",
+      "token": "NVIDIA_DEV.1F36.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_2191&SUBSYS_000010DE",
+      "name": "NVIDIA GeForce GTX 1660m Ti",
+      "profile": "turing_gtx",
+      "token": "NVIDIA_DEV.2191.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_2420&SUBSYS_000010DE",
+      "name": "NVIDIA GeForce RTX 3080m Ti",
+      "profile": "ampere_geforce",
+      "token": "NVIDIA_DEV.2420.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_249C&SUBSYS_00000000",
+      "name": "NVIDIA GeForce RTX 3080m",
+      "profile": "ampere_geforce",
+      "token": "NVIDIA_DEV.249C.0000.0000"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_249C&SUBSYS_000010DE",
+      "name": "NVIDIA GeForce RTX 3080m",
+      "profile": "ampere_geforce",
+      "token": "NVIDIA_DEV.249C.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_249C&SUBSYS_44494D50",
+      "name": "NVIDIA GeForce RTX 3080m",
+      "profile": "ampere_geforce",
+      "token": "NVIDIA_DEV.249C.4449.4D50"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_24B6&SUBSYS_000010DE",
+      "name": "NVIDIA RTX A5000m",
+      "profile": "ampere_workstation",
+      "token": "NVIDIA_DEV.24B6.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_2438&SUBSYS_000010DE",
+      "name": "NVIDIA RTX A5500m",
+      "profile": "ampere_workstation",
+      "token": "NVIDIA_DEV.2438.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_24A0&SUBSYS_000010DE",
+      "name": "NVIDIA GeForce RTX 3070m Ti",
+      "profile": "ampere_geforce",
+      "token": "NVIDIA_DEV.24A0.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_249D&SUBSYS_00000000",
+      "name": "NVIDIA GeForce RTX 3070m",
+      "profile": "ampere_geforce",
+      "token": "NVIDIA_DEV.249D.0000.0000"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_249D&SUBSYS_000010DE",
+      "name": "NVIDIA GeForce RTX 3070m",
+      "profile": "ampere_geforce",
+      "token": "NVIDIA_DEV.249D.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_249D&SUBSYS_44494D50",
+      "name": "NVIDIA GeForce RTX 3070m",
+      "profile": "ampere_geforce",
+      "token": "NVIDIA_DEV.249D.4449.4D50"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_24DD&SUBSYS_75091558",
+      "name": "NVIDIA GeForce RTX 3070m",
+      "profile": "ampere_geforce",
+      "token": "NVIDIA_DEV.24DD.7509.1558"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_24B7&SUBSYS_000010DE",
+      "name": "NVIDIA RTX A4000m",
+      "profile": "ampere_workstation",
+      "token": "NVIDIA_DEV.24B7.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_24BA&SUBSYS_000010DE",
+      "name": "NVIDIA RTX A4500m",
+      "profile": "ampere_workstation",
+      "token": "NVIDIA_DEV.24BA.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_2501&SUBSYS_397E1462",
+      "name": "NVIDIA GeForce RTX 3060 SUPER",
+      "profile": "ampere_geforce",
+      "token": "NVIDIA_DEV.2501.397E.1462"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_2520&SUBSYS_000010DE",
+      "name": "NVIDIA GeForce RTX 3060m",
+      "profile": "ampere_geforce",
+      "token": "NVIDIA_DEV.2520.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_2520&SUBSYS_44494D50",
+      "name": "NVIDIA GeForce RTX 3060m",
+      "profile": "ampere_geforce",
+      "token": "NVIDIA_DEV.2520.4449.4D50"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_2521&SUBSYS_000010DE",
+      "name": "NVIDIA GeForce RTX 3060m",
+      "profile": "ampere_geforce",
+      "token": "NVIDIA_DEV.2521.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_2501&SUBSYS_87E81043",
+      "name": "NVIDIA GeForce RTX 3060m",
+      "profile": "ampere_geforce",
+      "token": "NVIDIA_DEV.2501.87E8.1043"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_2501&SUBSYS_87EC1043",
+      "name": "NVIDIA GeForce RTX 3060m",
+      "profile": "ampere_geforce",
+      "token": "NVIDIA_DEV.2501.87EC.1043"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_25A5&SUBSYS_000010DE",
+      "name": "NVIDIA GeForce RTX 3050m",
+      "profile": "ampere_rtx3050",
+      "token": "NVIDIA_DEV.25A5.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_25A2&SUBSYS_000010DE",
+      "name": "NVIDIA GeForce RTX 3050m",
+      "profile": "ampere_rtx3050",
+      "token": "NVIDIA_DEV.25A2.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_25A0&SUBSYS_000010DE",
+      "name": "NVIDIA GeForce RTX 3050m Ti",
+      "profile": "ampere_rtx3050",
+      "token": "NVIDIA_DEV.25A0.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_2523&SUBSYS_000010DE",
+      "name": "NVIDIA GeForce RTX 3050m Ti",
+      "profile": "ampere_rtx3050",
+      "token": "NVIDIA_DEV.2523.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_25B8&SUBSYS_000010DE",
+      "name": "NVIDIA RTX A2000m",
+      "profile": "ampere_workstation",
+      "token": "NVIDIA_DEV.25B8.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_25B8&SUBSYS_106C1043",
+      "name": "NVIDIA RTX A2000m",
+      "profile": "ampere_workstation",
+      "token": "NVIDIA_DEV.25B8.106C.1043"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_25BA&SUBSYS_000010DE",
+      "name": "NVIDIA RTX A2000m",
+      "profile": "ampere_workstation",
+      "token": "NVIDIA_DEV.25BA.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_25FA&SUBSYS_000010DE",
+      "name": "NVIDIA RTX A2000m",
+      "profile": "ampere_workstation",
+      "token": "NVIDIA_DEV.25FA.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_25BC&SUBSYS_000010DE",
+      "name": "NVIDIA RTX A1000m",
+      "profile": "ampere_workstation",
+      "token": "NVIDIA_DEV.25BC.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_2717&SUBSYS_000010DE",
+      "name": "NVIDIA GeForce RTX 4090m",
+      "profile": "ada_geforce_high",
+      "token": "NVIDIA_DEV.2717.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_2757&SUBSYS_000010DE",
+      "name": "NVIDIA GeForce RTX 4090m",
+      "profile": "ada_geforce_high",
+      "token": "NVIDIA_DEV.2757.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_2730&SUBSYS_000010DE",
+      "name": "NVIDIA RTX 5000 Ada Generation Laptop GPU",
+      "profile": "ada_workstation_high",
+      "token": "NVIDIA_DEV.2730.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_2C38&SUBSYS_000010DE",
+      "name": "NVIDIA RTX PRO 5000 Blackwell Generation Laptop GPU",
+      "profile": "blackwell_workstation",
+      "token": "NVIDIA_DEV.2C38.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_27A0&SUBSYS_000010DE",
+      "name": "NVIDIA GeForce RTX 4080m",
+      "profile": "ada_geforce_high",
+      "token": "NVIDIA_DEV.27A0.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_27E0&SUBSYS_000010DE",
+      "name": "NVIDIA GeForce RTX 4080m",
+      "profile": "ada_geforce_high",
+      "token": "NVIDIA_DEV.27E0.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_2820&SUBSYS_000010DE",
+      "name": "NVIDIA GeForce RTX 4070m",
+      "profile": "ada_geforce_mid",
+      "token": "NVIDIA_DEV.2820.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_2860&SUBSYS_000010DE",
+      "name": "NVIDIA GeForce RTX 4070m",
+      "profile": "ada_geforce_mid",
+      "token": "NVIDIA_DEV.2860.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_2860&SUBSYS_17311025",
+      "name": "NVIDIA GeForce RTX 4070m",
+      "profile": "ada_geforce_mid",
+      "token": "NVIDIA_DEV.2860.1731.1025"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_27BA&SUBSYS_000010DE",
+      "name": "NVIDIA RTX 4000 Ada Generation Laptop GPU",
+      "profile": "ada_workstation_mid",
+      "token": "NVIDIA_DEV.27BA.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_27BB&SUBSYS_000010DE",
+      "name": "NVIDIA RTX 3500 Ada Generation Laptop GPU",
+      "profile": "ada_workstation_mid",
+      "token": "NVIDIA_DEV.27BB.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_28A1&SUBSYS_000010DE",
+      "name": "NVIDIA GeForce RTX 4050m",
+      "profile": "ada_geforce_mid",
+      "token": "NVIDIA_DEV.28A1.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_28A0&SUBSYS_000010DE",
+      "name": "NVIDIA GeForce RTX 4060m",
+      "profile": "ada_geforce_mid",
+      "token": "NVIDIA_DEV.28A0.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_28B8&SUBSYS_000010DE",
+      "name": "NVIDIA RTX 2000 Ada Generation Laptop GPU",
+      "profile": "ada_workstation_mid",
+      "token": "NVIDIA_DEV.28B8.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_2C18&SUBSYS_000010DE",
+      "name": "NVIDIA GeForce RTX 5090m",
+      "profile": "blackwell_geforce",
+      "token": "NVIDIA_DEV.2C18.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_2C2C&SUBSYS_0CCC1028",
+      "name": "NVIDIA GeForce RTX 5080m",
+      "profile": "blackwell_geforce",
+      "token": "NVIDIA_DEV.2C2C.0CCC.1028"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_2D00&SUBSYS_00000000",
+      "name": "NVIDIA GeForce RTX 5060m",
+      "profile": "blackwell_geforce",
+      "token": "NVIDIA_DEV.2D00.0000.0000"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_24B8&SUBSYS_000010DE",
+      "name": "NVIDIA RTX A3000 Laptop GPU",
+      "profile": "ampere_workstation",
+      "token": "NVIDIA_DEV.24B8.0000.10DE"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_24B8&SUBSYS_00000000",
+      "name": "NVIDIA RTX A3000 Laptop GPU",
+      "profile": "ampere_workstation",
+      "token": "NVIDIA_DEV.24B8.0000.0000"
+    },
+    {
+      "hwid": "PCI\\VEN_10DE&DEV_2521&SUBSYS_00000000",
+      "name": "NVIDIA GeForce RTX 3060m",
+      "profile": "ampere_geforce",
+      "token": "NVIDIA_DEV.2521.0000.0000"
+    }
   ]
 }

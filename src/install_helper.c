@@ -1,183 +1,233 @@
 #include <windows.h>
 #include <shlobj.h>
+#include <shellapi.h>
+#include <tlhelp32.h>
 #include <stdio.h>
+#include <stdarg.h>
 
-void LogMsg(const wchar_t* msg) {
+static int SafeFormatW(wchar_t* dst, size_t cap, const wchar_t* fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    int n = _vsnwprintf_s(dst, cap, _TRUNCATE, fmt, args);
+    va_end(args);
+    return (n > 0 && (size_t)n < cap) ? 1 : 0;
+}
+
+static void LogMsg(const wchar_t* msg) {
     wchar_t tempPath[MAX_PATH];
-    GetTempPathW(MAX_PATH, tempPath);
-    wcscat_s(tempPath, MAX_PATH, L"nvcpl_install.log");
+    DWORD len = GetTempPathW(MAX_PATH, tempPath);
+    if (len == 0 || len >= MAX_PATH) {
+        return;
+    }
+    if (wcscat_s(tempPath, MAX_PATH, L"nvcpl_install.log") != 0) {
+        return;
+    }
     FILE* f = NULL;
     if (_wfopen_s(&f, tempPath, L"a, ccs=UTF-8") == 0 && f) {
         SYSTEMTIME st;
         GetLocalTime(&st);
-        fwprintf(f, L"[%04d-%02d-%02d %02d:%02d:%02d] %s\n", 
+        fwprintf(f, L"[%04d-%02d-%02d %02d:%02d:%02d] %s\n",
             st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, msg);
         fclose(f);
     }
 }
 
-HRESULT CreateCleanShortcut(const wchar_t* lnkPath, const wchar_t* targetPath, const wchar_t* args, const wchar_t* workDir, const wchar_t* iconPath, int iconIndex, const wchar_t* desc) {
-    HRESULT hr = CoInitialize(NULL);
+static void TerminateRunningProcessByName(const wchar_t* exeName) {
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) {
+        return;
+    }
+    PROCESSENTRY32W pe;
+    pe.dwSize = sizeof(pe);
+    if (Process32FirstW(snap, &pe)) {
+        do {
+            if (_wcsicmp(pe.szExeFile, exeName) == 0) {
+                HANDLE hProc = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pe.th32ProcessID);
+                if (hProc) {
+                    TerminateProcess(hProc, 0);
+                    WaitForSingleObject(hProc, 3000);
+                    CloseHandle(hProc);
+                }
+            }
+        } while (Process32NextW(snap, &pe));
+    }
+    CloseHandle(snap);
+}
+
+static void StopRunningNvcplProcesses(void) {
+    TerminateRunningProcessByName(L"nvcplui.exe");
+    TerminateRunningProcessByName(L"NvGpuUtilization.exe");
+}
+
+static HRESULT CreateCleanShortcut(
+    const wchar_t* lnkPath,
+    const wchar_t* targetPath,
+    const wchar_t* args,
+    const wchar_t* workDir,
+    const wchar_t* iconPath,
+    int iconIndex,
+    const wchar_t* desc
+) {
+    HRESULT hrInit = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    if (FAILED(hrInit) && hrInit != RPC_E_CHANGED_MODE) {
+        return hrInit;
+    }
+
     IShellLinkW* psl = NULL;
-    hr = CoCreateInstance(&CLSID_ShellLink, NULL, CLSCTX_INPROC_SERVER, &IID_IShellLinkW, (void**)&psl);
+    HRESULT hr = CoCreateInstance(&CLSID_ShellLink, NULL, CLSCTX_INPROC_SERVER, &IID_IShellLinkW, (void**)&psl);
     if (SUCCEEDED(hr)) {
-        psl->lpVtbl->SetPath(psl, targetPath);
-        if (args && wcslen(args) > 0) psl->lpVtbl->SetArguments(psl, args);
-        if (workDir && wcslen(workDir) > 0) psl->lpVtbl->SetWorkingDirectory(psl, workDir);
-        if (desc && wcslen(desc) > 0) psl->lpVtbl->SetDescription(psl, desc);
-        if (iconPath && wcslen(iconPath) > 0) {
-            psl->lpVtbl->SetIconLocation(psl, iconPath, iconIndex);
-        } else {
-            psl->lpVtbl->SetIconLocation(psl, targetPath, iconIndex);
+        hr = psl->lpVtbl->SetPath(psl, targetPath);
+        if (SUCCEEDED(hr) && args && wcslen(args) > 0) {
+            hr = psl->lpVtbl->SetArguments(psl, args);
+        }
+        if (SUCCEEDED(hr) && workDir && wcslen(workDir) > 0) {
+            hr = psl->lpVtbl->SetWorkingDirectory(psl, workDir);
+        }
+        if (SUCCEEDED(hr) && desc && wcslen(desc) > 0) {
+            hr = psl->lpVtbl->SetDescription(psl, desc);
+        }
+        if (SUCCEEDED(hr)) {
+            const wchar_t* chosenIcon = (iconPath && wcslen(iconPath) > 0) ? iconPath : targetPath;
+            hr = psl->lpVtbl->SetIconLocation(psl, chosenIcon, iconIndex);
         }
 
-        IPersistFile* ppf = NULL;
-        hr = psl->lpVtbl->QueryInterface(psl, &IID_IPersistFile, (void**)&ppf);
         if (SUCCEEDED(hr)) {
-            DeleteFileW(lnkPath);
-            hr = ppf->lpVtbl->Save(ppf, lnkPath, TRUE);
-            ppf->lpVtbl->Release(ppf);
+            IPersistFile* ppf = NULL;
+            hr = psl->lpVtbl->QueryInterface(psl, &IID_IPersistFile, (void**)&ppf);
+            if (SUCCEEDED(hr)) {
+                DeleteFileW(lnkPath);
+                hr = ppf->lpVtbl->Save(ppf, lnkPath, TRUE);
+                ppf->lpVtbl->Release(ppf);
+            }
         }
         psl->lpVtbl->Release(psl);
     }
-    CoUninitialize();
+
+    if (hrInit == S_OK || hrInit == S_FALSE) {
+        CoUninitialize();
+    }
     return hr;
 }
 
-void RemoveEmptyDirectory(const wchar_t* dir) {
-    if (!dir || wcslen(dir) == 0) return;
-    RemoveDirectoryW(dir);
-}
-
-void DeleteRegKeyRecursive(HKEY hRootKey, const wchar_t* strSubKey) {
-    HKEY hKey;
-    if (RegOpenKeyExW(hRootKey, strSubKey, 0, KEY_READ | KEY_WRITE, &hKey) == ERROR_SUCCESS) {
-        DWORD dwSize = MAX_PATH;
-        wchar_t achKey[MAX_PATH];
-        while (RegEnumKeyExW(hKey, 0, achKey, &dwSize, NULL, NULL, NULL, NULL) == ERROR_SUCCESS) {
-            DeleteRegKeyRecursive(hKey, achKey);
-            dwSize = MAX_PATH;
+static void DeleteExactShortcut(const wchar_t* dirPath, const wchar_t* fileName) {
+    wchar_t lnk[MAX_PATH];
+    if (SafeFormatW(lnk, MAX_PATH, L"%s\\%s", dirPath, fileName)) {
+        if (DeleteFileW(lnk)) {
+            SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSH, lnk, NULL);
         }
-        RegCloseKey(hKey);
     }
-    RegDeleteKeyW(hRootKey, strSubKey);
 }
 
-void CleanDirectoryFiles(const wchar_t* dirPath) {
-    wchar_t searchPath[MAX_PATH];
-    swprintf_s(searchPath, MAX_PATH, L"%s\\*.*", dirPath);
-    WIN32_FIND_DATAW fd;
-    HANDLE hFind = FindFirstFileW(searchPath, &fd);
-    if (hFind != INVALID_HANDLE_VALUE) {
-        do {
-            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
-                wchar_t filePath[MAX_PATH];
-                swprintf_s(filePath, MAX_PATH, L"%s\\%s", dirPath, fd.cFileName);
-                DeleteFileW(filePath);
-            }
-        } while (FindNextFileW(hFind, &fd));
-        FindClose(hFind);
+static void CleanControlPanelFiles(const wchar_t* dirPath, const wchar_t* const* files, size_t count) {
+    for (size_t i = 0; i < count; i++) {
+        wchar_t filePath[MAX_PATH];
+        if (SafeFormatW(filePath, MAX_PATH, L"%s%s", dirPath, files[i])) {
+            DeleteFileW(filePath);
+        }
     }
+}
+
+static int HasUninstallFlag(void) {
+    int argc = 0;
+    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (!argv) {
+        return 0;
+    }
+    int isUninstall = 0;
+    for (int i = 1; i < argc; i++) {
+        if (_wcsicmp(argv[i], L"/uninstall") == 0 ||
+            _wcsicmp(argv[i], L"-uninstall") == 0 ||
+            _wcsicmp(argv[i], L"/u") == 0 ||
+            _wcsicmp(argv[i], L"-u") == 0) {
+            isUninstall = 1;
+            break;
+        }
+    }
+    LocalFree(argv);
+    return isUninstall;
 }
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine, int nCmdShow) {
-    // Determine 64-bit Program Files
+    (void)hInstance;
+    (void)hPrevInstance;
+    (void)pCmdLine;
+    (void)nCmdShow;
+
     wchar_t dstDir[MAX_PATH];
     DWORD len = GetEnvironmentVariableW(L"ProgramW6432", dstDir, MAX_PATH);
     if (len == 0 || len >= MAX_PATH) {
-        SHGetFolderPathW(NULL, CSIDL_PROGRAM_FILES, NULL, 0, dstDir);
+        if (FAILED(SHGetFolderPathW(NULL, CSIDL_PROGRAM_FILES, NULL, 0, dstDir))) {
+            LogMsg(L"install_helper: FAILED to resolve Program Files path.");
+            return 1;
+        }
     }
-    wcscat_s(dstDir, MAX_PATH, L"\\NVIDIA Corporation\\Control Panel Client\\");
+    if (wcscat_s(dstDir, MAX_PATH, L"\\NVIDIA Corporation\\Control Panel Client\\") != 0) {
+        LogMsg(L"install_helper: Destination path overflow.");
+        return 1;
+    }
+
+    static const wchar_t* const kCplFiles[] = {
+        L"nvcplui.exe",
+        L"nvcpluir.dll",
+        L"NvGpuUtilization.exe",
+        L"nvImage.dll",
+        L"EULA.txt"
+    };
+    const size_t kNumFiles = sizeof(kCplFiles) / sizeof(kCplFiles[0]);
+
+    static const wchar_t* const kKnownShortcutNames[] = {
+        L"NVIDIA Control Panel.lnk",
+        L"Панель управления NVIDIA.lnk"
+    };
+    const size_t kNumShortcuts = sizeof(kKnownShortcutNames) / sizeof(kKnownShortcutNames[0]);
 
     wchar_t logBuf[1024];
 
     // =========================================================================
     // UNINSTALL MODE
     // =========================================================================
-    if (pCmdLine && (wcsstr(pCmdLine, L"/uninstall") || wcsstr(pCmdLine, L"-uninstall") || wcsstr(pCmdLine, L"/u"))) {
+    if (HasUninstallFlag()) {
         LogMsg(L"install_helper: UNINSTALL mode started.");
+        StopRunningNvcplProcesses();
 
-        // 1. Delete Desktop Shortcuts
-        int csidlsDesktop[] = { CSIDL_COMMON_DESKTOPDIRECTORY, CSIDL_DESKTOPDIRECTORY };
+        const int csidlsDesktop[] = { CSIDL_COMMON_DESKTOPDIRECTORY, CSIDL_DESKTOPDIRECTORY };
         for (int i = 0; i < 2; i++) {
             wchar_t deskPath[MAX_PATH];
             if (SUCCEEDED(SHGetFolderPathW(NULL, csidlsDesktop[i], NULL, 0, deskPath))) {
-                wchar_t search[MAX_PATH];
-                swprintf_s(search, MAX_PATH, L"%s\\*.lnk", deskPath);
-                WIN32_FIND_DATAW fd;
-                HANDLE hFind = FindFirstFileW(search, &fd);
-                if (hFind != INVALID_HANDLE_VALUE) {
-                    do {
-                        if (wcsstr(fd.cFileName, L"NVIDIA Control") || wcsstr(fd.cFileName, L"NVCPL") || 
-                            wcsstr(fd.cFileName, L"Панель") || wcsstr(fd.cFileName, L"Рџ")) {
-                            wchar_t lnk[MAX_PATH];
-                            swprintf_s(lnk, MAX_PATH, L"%s\\%s", deskPath, fd.cFileName);
-                            DeleteFileW(lnk);
-                            SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSH, lnk, NULL);
-                        }
-                    } while (FindNextFileW(hFind, &fd));
-                    FindClose(hFind);
+                for (size_t s = 0; s < kNumShortcuts; s++) {
+                    DeleteExactShortcut(deskPath, kKnownShortcutNames[s]);
                 }
             }
         }
 
-        // 2. Delete Start Menu Shortcuts
-        int csidlsPrograms[] = { CSIDL_COMMON_PROGRAMS, CSIDL_PROGRAMS };
+        const int csidlsPrograms[] = { CSIDL_COMMON_PROGRAMS, CSIDL_PROGRAMS };
         for (int i = 0; i < 2; i++) {
             wchar_t startPath[MAX_PATH];
             if (SUCCEEDED(SHGetFolderPathW(NULL, csidlsPrograms[i], NULL, 0, startPath))) {
                 wchar_t nvdDir[MAX_PATH];
-                swprintf_s(nvdDir, MAX_PATH, L"%s\\NVIDIA Corporation", startPath);
-                
-                wchar_t search[MAX_PATH];
-                swprintf_s(search, MAX_PATH, L"%s\\*.lnk", nvdDir);
-                WIN32_FIND_DATAW fd;
-                HANDLE hFind = FindFirstFileW(search, &fd);
-                if (hFind != INVALID_HANDLE_VALUE) {
-                    do {
-                        if (wcsstr(fd.cFileName, L"NVIDIA Control") || wcsstr(fd.cFileName, L"Панель") || 
-                            wcsstr(fd.cFileName, L"Удалить") || wcsstr(fd.cFileName, L"Рџ") || wcsstr(fd.cFileName, L"РЈ")) {
-                            wchar_t lnk[MAX_PATH];
-                            swprintf_s(lnk, MAX_PATH, L"%s\\%s", nvdDir, fd.cFileName);
-                            DeleteFileW(lnk);
-                            SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSH, lnk, NULL);
-                        }
-                    } while (FindNextFileW(hFind, &fd));
-                    FindClose(hFind);
+                if (SafeFormatW(nvdDir, MAX_PATH, L"%s\\NVIDIA Corporation", startPath)) {
+                    for (size_t s = 0; s < kNumShortcuts; s++) {
+                        DeleteExactShortcut(nvdDir, kKnownShortcutNames[s]);
+                    }
+                    RemoveDirectoryW(nvdDir);
                 }
-                RemoveEmptyDirectory(nvdDir);
             }
         }
 
-        // 3. Delete files in Control Panel Client directory
-        CleanDirectoryFiles(dstDir);
-        RemoveEmptyDirectory(dstDir);
+        CleanControlPanelFiles(dstDir, kCplFiles, kNumFiles);
+        RemoveDirectoryW(dstDir);
 
-        // Remove empty parent NVIDIA Corporation if empty
         wchar_t parentDir[MAX_PATH];
-        wcscpy_s(parentDir, MAX_PATH, dstDir);
-        wchar_t* lastSlash = wcsrchr(parentDir, L'\\');
-        if (lastSlash && lastSlash > parentDir) {
-            *lastSlash = L'\0';
-            lastSlash = wcsrchr(parentDir, L'\\');
-            if (lastSlash) {
-                *(lastSlash + 1) = L'\0';
-                RemoveEmptyDirectory(parentDir);
+        if (wcscpy_s(parentDir, MAX_PATH, dstDir) == 0) {
+            wchar_t* lastSlash = wcsrchr(parentDir, L'\\');
+            if (lastSlash && lastSlash > parentDir) {
+                *lastSlash = L'\0';
+                lastSlash = wcsrchr(parentDir, L'\\');
+                if (lastSlash) {
+                    *(lastSlash + 1) = L'\0';
+                    RemoveDirectoryW(parentDir);
+                }
             }
-        }
-
-        // 4. Delete registry entries
-        DeleteRegKeyRecursive(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\nvcplui.exe");
-        DeleteRegKeyRecursive(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Classes\\DesktopBackground\\Shell\\NvControlPanel");
-
-        HKEY hTweak;
-        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Services\\nvlddmkm\\Parameters\\Global\\NVTweak", 0, KEY_SET_VALUE, &hTweak) == ERROR_SUCCESS) {
-            RegDeleteValueW(hTweak, L"EnableNvcplUIOnDCH");
-            RegCloseKey(hTweak);
-        }
-        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\NVIDIA Corporation\\Global\\NVTweak", 0, KEY_SET_VALUE, &hTweak) == ERROR_SUCCESS) {
-            RegDeleteValueW(hTweak, L"EnableNvcplUIOnDCH");
-            RegCloseKey(hTweak);
         }
 
         SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_FLUSH, NULL, NULL);
@@ -189,152 +239,111 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
     // INSTALL MODE
     // =========================================================================
     LogMsg(L"install_helper: INSTALL mode started.");
+    StopRunningNvcplProcesses();
 
-    // 1. Get current exe directory
     wchar_t srcDir[MAX_PATH];
-    GetModuleFileNameW(NULL, srcDir, MAX_PATH);
+    DWORD modLen = GetModuleFileNameW(NULL, srcDir, MAX_PATH);
+    if (modLen == 0 || modLen >= MAX_PATH) {
+        LogMsg(L"install_helper: FAILED GetModuleFileNameW.");
+        return 1;
+    }
     wchar_t* lastSlash = wcsrchr(srcDir, L'\\');
     if (lastSlash) {
         *(lastSlash + 1) = L'\0';
     }
 
-    swprintf_s(logBuf, 1024, L"Source: %s, Destination: %s", srcDir, dstDir);
-    LogMsg(logBuf);
+    if (SafeFormatW(logBuf, 1024, L"Source: %s, Destination: %s", srcDir, dstDir)) {
+        LogMsg(logBuf);
+    }
 
-    // 2. Create target directory
     wchar_t partDir[MAX_PATH];
-    wcscpy_s(partDir, MAX_PATH, dstDir);
-    wchar_t* p = partDir;
-    while (*p) {
+    if (wcscpy_s(partDir, MAX_PATH, dstDir) != 0) {
+        return 1;
+    }
+    for (wchar_t* p = partDir; *p; p++) {
         if (*p == L'\\') {
             *p = L'\0';
-            CreateDirectoryW(partDir, NULL);
+            if (wcslen(partDir) > 2) {
+                CreateDirectoryW(partDir, NULL);
+            }
             *p = L'\\';
         }
-        p++;
     }
-    CreateDirectoryW(dstDir, NULL);
+    if (!CreateDirectoryW(dstDir, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) {
+        LogMsg(L"install_helper: FAILED to create destination directory.");
+        return 1;
+    }
 
-    // 3. Files to copy
-    const wchar_t* files[] = {
-        L"nvcplui.exe",
-        L"nvcpluir.dll",
-        L"NvGpuUtilization.exe",
-        L"nvImage.dll",
-        L"EULA.txt",
-        L"NVCPL.nvi",
-        L"install_helper.exe"
-    };
-
-    int copied = 0;
-    for (int i = 0; i < sizeof(files)/sizeof(files[0]); i++) {
+    size_t copied = 0;
+    size_t failed = 0;
+    for (size_t i = 0; i < kNumFiles; i++) {
         wchar_t srcFile[MAX_PATH];
         wchar_t dstFile[MAX_PATH];
-        swprintf_s(srcFile, MAX_PATH, L"%s%s", srcDir, files[i]);
-        swprintf_s(dstFile, MAX_PATH, L"%s%s", dstDir, files[i]);
+        if (!SafeFormatW(srcFile, MAX_PATH, L"%s%s", srcDir, kCplFiles[i]) ||
+            !SafeFormatW(dstFile, MAX_PATH, L"%s%s", dstDir, kCplFiles[i])) {
+            LogMsg(L"FAILED path formatting during copy (exceeds MAX_PATH).");
+            failed++;
+            continue;
+        }
 
         if (CopyFileW(srcFile, dstFile, FALSE)) {
-            swprintf_s(logBuf, 1024, L"Copied: %s -> %s", files[i], dstFile);
-            LogMsg(logBuf);
+            if (SafeFormatW(logBuf, 1024, L"Copied: %s -> %s", kCplFiles[i], dstFile)) {
+                LogMsg(logBuf);
+            }
             copied++;
         } else {
             DWORD err = GetLastError();
-            swprintf_s(logBuf, 1024, L"FAILED copy %s (error %u)", files[i], err);
+            if (SafeFormatW(logBuf, 1024, L"FAILED copy %s (error %lu)", kCplFiles[i], err)) {
+                LogMsg(logBuf);
+            }
+            failed++;
+        }
+    }
+
+    if (failed > 0 || copied != kNumFiles) {
+        if (SafeFormatW(logBuf, 1024, L"install_helper ABORTED: copied=%zu, failed=%zu.", copied, failed)) {
             LogMsg(logBuf);
         }
+        return 1;
     }
 
-    // 4. Create Shortcuts natively with clean Shell Link format
     wchar_t exePath[MAX_PATH];
-    swprintf_s(exePath, MAX_PATH, L"%snvcplui.exe", dstDir);
+    if (!SafeFormatW(exePath, MAX_PATH, L"%snvcplui.exe", dstDir)) {
+        LogMsg(L"install_helper: FAILED exePath formatting.");
+        return 1;
+    }
 
-    // Desktop Shortcut: NVIDIA Control Panel.lnk
     wchar_t desktopPath[MAX_PATH];
     if (SUCCEEDED(SHGetFolderPathW(NULL, CSIDL_COMMON_DESKTOPDIRECTORY, NULL, 0, desktopPath))) {
-        // Clean old variants
-        wchar_t searchOldD[MAX_PATH];
-        swprintf_s(searchOldD, MAX_PATH, L"%s\\*.lnk", desktopPath);
-        WIN32_FIND_DATAW fd;
-        HANDLE hFind = FindFirstFileW(searchOldD, &fd);
-        if (hFind != INVALID_HANDLE_VALUE) {
-            do {
-                if (wcsstr(fd.cFileName, L"Панель") || wcsstr(fd.cFileName, L"Рџ")) {
-                    wchar_t oldLnk[MAX_PATH];
-                    swprintf_s(oldLnk, MAX_PATH, L"%s\\%s", desktopPath, fd.cFileName);
-                    DeleteFileW(oldLnk);
-                    SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSH, oldLnk, NULL);
-                }
-            } while (FindNextFileW(hFind, &fd));
-            FindClose(hFind);
-        }
-
         wchar_t lnkDesktop[MAX_PATH];
-        swprintf_s(lnkDesktop, MAX_PATH, L"%s\\NVIDIA Control Panel.lnk", desktopPath);
-        HRESULT hr = CreateCleanShortcut(lnkDesktop, exePath, L"", dstDir, exePath, 0, L"NVIDIA Control Panel");
-        swprintf_s(logBuf, 1024, L"Created Desktop shortcut: %s (hr=0x%08X)", lnkDesktop, hr);
-        LogMsg(logBuf);
-        SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSH, lnkDesktop, NULL);
+        if (SafeFormatW(lnkDesktop, MAX_PATH, L"%s\\NVIDIA Control Panel.lnk", desktopPath)) {
+            HRESULT hr = CreateCleanShortcut(lnkDesktop, exePath, L"", dstDir, exePath, 0, L"NVIDIA Control Panel");
+            if (SafeFormatW(logBuf, 1024, L"Created Desktop shortcut: %s (hr=0x%08lX)", lnkDesktop, hr)) {
+                LogMsg(logBuf);
+            }
+            SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSH, lnkDesktop, NULL);
+        }
     }
 
-    // Start Menu Shortcut: NVIDIA Control Panel.lnk
     wchar_t startPath[MAX_PATH];
     if (SUCCEEDED(SHGetFolderPathW(NULL, CSIDL_COMMON_PROGRAMS, NULL, 0, startPath))) {
         wchar_t nvdStartDir[MAX_PATH];
-        swprintf_s(nvdStartDir, MAX_PATH, L"%s\\NVIDIA Corporation", startPath);
-        CreateDirectoryW(nvdStartDir, NULL);
-
-        // Clean any old krakozyabry or duplicate shortcuts in NVIDIA Corporation folder
-        wchar_t searchOld[MAX_PATH];
-        swprintf_s(searchOld, MAX_PATH, L"%s\\*.lnk", nvdStartDir);
-        WIN32_FIND_DATAW fd;
-        HANDLE hFind = FindFirstFileW(searchOld, &fd);
-        if (hFind != INVALID_HANDLE_VALUE) {
-            do {
-                if (wcsstr(fd.cFileName, L"Панель") || wcsstr(fd.cFileName, L"Удалить") || 
-                    wcsstr(fd.cFileName, L"Рџ") || wcsstr(fd.cFileName, L"РЈ")) {
-                    wchar_t oldLnk[MAX_PATH];
-                    swprintf_s(oldLnk, MAX_PATH, L"%s\\%s", nvdStartDir, fd.cFileName);
-                    DeleteFileW(oldLnk);
-                    SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSH, oldLnk, NULL);
+        if (SafeFormatW(nvdStartDir, MAX_PATH, L"%s\\NVIDIA Corporation", startPath)) {
+            CreateDirectoryW(nvdStartDir, NULL);
+            wchar_t lnkStart[MAX_PATH];
+            if (SafeFormatW(lnkStart, MAX_PATH, L"%s\\NVIDIA Control Panel.lnk", nvdStartDir)) {
+                HRESULT hr = CreateCleanShortcut(lnkStart, exePath, L"", dstDir, exePath, 0, L"NVIDIA Control Panel");
+                if (SafeFormatW(logBuf, 1024, L"Created Start shortcut: %s (hr=0x%08lX)", lnkStart, hr)) {
+                    LogMsg(logBuf);
                 }
-            } while (FindNextFileW(hFind, &fd));
-            FindClose(hFind);
-        }
-
-        // App shortcut
-        wchar_t lnkStart[MAX_PATH];
-        swprintf_s(lnkStart, MAX_PATH, L"%s\\NVIDIA Control Panel.lnk", nvdStartDir);
-        HRESULT hr = CreateCleanShortcut(lnkStart, exePath, L"", dstDir, exePath, 0, L"NVIDIA Control Panel");
-        swprintf_s(logBuf, 1024, L"Created Start shortcut: %s (hr=0x%08X)", lnkStart, hr);
-        LogMsg(logBuf);
-        SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSH, lnkStart, NULL);
-    }
-
-    // Registry: NVTweak EnableNvcplUIOnDCH = 1
-    const wchar_t* nvtweakKeys[] = {
-        L"SYSTEM\\CurrentControlSet\\Services\\nvlddmkm\\Parameters\\Global\\NVTweak",
-        L"SOFTWARE\\NVIDIA Corporation\\Global\\NVTweak"
-    };
-    for (int k = 0; k < sizeof(nvtweakKeys) / sizeof(nvtweakKeys[0]); k++) {
-        HKEY hKey = NULL;
-        LSTATUS st = RegCreateKeyExW(HKEY_LOCAL_MACHINE, nvtweakKeys[k], 0, NULL, 0, KEY_SET_VALUE, NULL, &hKey, NULL);
-        if (st == ERROR_SUCCESS) {
-            DWORD val = 1;
-            LSTATUS stVal = RegSetValueExW(hKey, L"EnableNvcplUIOnDCH", 0, REG_DWORD, (BYTE*)&val, sizeof(DWORD));
-            RegCloseKey(hKey);
-            if (stVal != ERROR_SUCCESS) {
-                swprintf_s(logBuf, 1024, L"FAILED RegSetValueExW on %s (error %ld)", nvtweakKeys[k], stVal);
-                LogMsg(logBuf);
+                SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSH, lnkStart, NULL);
             }
-        } else {
-            swprintf_s(logBuf, 1024, L"FAILED RegCreateKeyExW on %s (error %ld)", nvtweakKeys[k], st);
-            LogMsg(logBuf);
         }
     }
 
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_FLUSH, NULL, NULL);
-
-    swprintf_s(logBuf, 1024, L"install_helper finished. Copied %d files.", copied);
-    LogMsg(logBuf);
+    if (SafeFormatW(logBuf, 1024, L"install_helper finished. Copied %zu files.", copied)) {
+        LogMsg(logBuf);
+    }
     return 0;
 }
