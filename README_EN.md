@@ -34,7 +34,7 @@
   <tbody>
     <tr>
       <td width="224" align="center" valign="middle">
-        <img src="assets/kpi_v1_en.svg" width="212" alt="~1.5–2 min, ~818 MiB, 70 GPU">
+        <img src="assets/kpi_v1_install_en.svg" width="212" alt="~1.5–2 min, ~818 MiB, 70 GPU">
       </td>
       <td valign="middle">
         <img src="assets/tag_g1.svg" height="16" align="absmiddle" alt="01 /">&nbsp; 70 mutant GPU configs (<code>RM1457588=1</code>, Win 10/11) — zero kernel patches<br>
@@ -46,7 +46,7 @@
     </tr>
     <tr>
       <td width="224" align="center" valign="middle">
-        <img src="assets/kpi_stock_en.svg" width="212" alt="~988 MiB, 43 .inf, Error 43">
+        <img src="assets/kpi_stock_info_en.svg" width="212" alt="~988 MiB, 43 .inf, ~4–5 min">
       </td>
       <td valign="middle">
         <img src="assets/tag_r1.svg" height="16" align="absmiddle" alt="01 /">&nbsp; Stops mobile-on-desktop mutant GPUs with Error 43 (missing HWID/RM flag)<br>

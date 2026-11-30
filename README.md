@@ -34,7 +34,7 @@
   <tbody>
     <tr>
       <td width="224" align="center" valign="middle">
-        <img src="assets/kpi_v1_ru.svg" width="212" alt="~1.5–2 мин, ~818 МиБ, 70 GPU">
+        <img src="assets/kpi_v1_install_ru.svg" width="212" alt="~1.5–2 мин, ~818 МиБ, 70 GPU">
       </td>
       <td valign="middle">
         <img src="assets/tag_g1.svg" height="16" align="absmiddle" alt="01 /">&nbsp; 70 конфигураций карт-мутантов (<code>RM1457588=1</code>, Win 10/11)<br>
@@ -46,7 +46,7 @@
     </tr>
     <tr>
       <td width="224" align="center" valign="middle">
-        <img src="assets/kpi_stock_ru.svg" width="212" alt="~988 МиБ, 43 .inf, Error 43">
+        <img src="assets/kpi_stock_info_ru.svg" width="212" alt="~988 МиБ, 43 .inf, ~4–5 мин">
       </td>
       <td valign="middle">
         <img src="assets/tag_r1.svg" height="16" align="absmiddle" alt="01 /">&nbsp; Ошибка 43 на мобильно-десктопных картах (нет HWID и флага RM)<br>
