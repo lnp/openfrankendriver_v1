@@ -15,8 +15,13 @@
 *.key
 certs/*.pfx
 
+# Local agent memory (contains machine-specific test rig paths/GUIDs)
+GEMINI.md
+
 # Build directories & caches
 build_work/
+build_temp/
+certs/
 __pycache__/
 *.pyc
 *.obj
