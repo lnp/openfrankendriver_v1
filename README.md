@@ -18,7 +18,7 @@
 
 <br>
 
-<a href="https://disk.yandex.ru/d/pcNsSwV9R4t_4g"><img src="assets/btn_download_yandex_ru.svg" alt="Скачать OpenFrankenDriver v1.1 (Яндекс.Диск)" height="48"></a>&nbsp;&nbsp;&nbsp;<a href="https://boosty.to/defrag"><img src="assets/btn_boosty.svg" alt="Поддержать проект на Boosty" height="48"></a>
+<a href="https://disk.yandex.ru/d/pcNsSwV9R4t_4g"><img src="assets/btn_download_621_40_ru.svg" alt="Скачать OpenFrankenDriver 621.40 WHQL (v1.1) — Яндекс.Диск" height="48"></a>&nbsp;&nbsp;&nbsp;<a href="https://boosty.to/defrag"><img src="assets/btn_boosty.svg" alt="Поддержать проект на Boosty" height="48"></a>
 
 <br><br>
 
