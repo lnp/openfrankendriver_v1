@@ -17,7 +17,7 @@ OpenFrankenDriver v1 сохраняет штатный установщик NVID
 1. **Однопоточный парсинг всех `.inf` внутри `Display.Driver` (десятки `.inf`, > 50 МБ):**
    До показа выбора компонентов или прогресса `NVI2.DLL` в один поток индексирует все `.inf`-файлы в каталоге `Display.Driver\`, включая десятки ноутбучных OEM-профилей (например, `nvlti.inf`). *(Решено в v1 удалением сторонних OEM INF по умолчанию.)*
 2. **Однопоточная 7zSD-распаковка (`PackageLauncher.exe`):**
-   Штатный стаб NVIDIA распаковывает солидный архив заметно медленнее при высоком словаре сжатия (оптимизировано флагами `-m0=LZMA2:d24 -mf=off -mx=4 -ms=on -mmt=16`).
+   Штатный стаб NVIDIA распаковывает солидный архив заметно медленнее при высоком словаре сжатия или без solid-режима (`-ms=off` дробит архив на сотни потоков). Оптимизировано флагами `-m0=LZMA2:d24 -mf=off -mx=4 -ms=on -mmt=16` (и `-mx=1 -ms=on` в режиме `--fast`).
 3. **Развёртывание кэша `Installer2` и обход графа `.nvi`-манифестов:**
    Движок сканирует подпакеты из `setup.cfg`, строит дерево зависимостей, проверяет constraints/MSI-продукты и копирует кэш в `C:\Program Files\NVIDIA Corporation\Installer2`.
 4. **Тяжёлый UI-стек `NVI2UI.DLL` (`MSHTML` / `AtlAxWin140` / `CLSID_WebBrowser`):**
@@ -34,8 +34,9 @@ OpenFrankenDriver v1 сохраняет штатный установщик NVID
 - Автоматический fallback `[OpenFrankenDriver_RM_AddReg]` при переименовании `nv_miscBase_addreg*` и чтение `CatalogFile=` из `nv_dispi.inf`.
 - Декларативный `RegisterNvTweak` в `src/NVCPL.nvi` и изоляция `Startup\*` на стороне `Display.Driver`.
 - Диагностический `python scripts/build.py --audit`: проверка `<manifest><file>` поверх `7z l`, сводка `kept`/`stripped` подпакетов, полное покрытие `data/devices.json` и дамп `<exe>`/`<custom>` фаз `DisplayDriver.nvi` при переименовании.
+- Встроенное логирование `setup.exe` (`-log:C:\OpenFrankenDriver_Log -loglevel:6` по умолчанию через `ExecuteFile`/`ExecuteParameters`, отключается через `--no-install-log`), строгая проверка `bare!="true"` в `Smoke Check` для локальных `.nvi`-субпакетов и `25` оффлайн-тестов в `tests/test_pipeline.py`.
 
 **Дальнейшие задачи сопровождения:**
-- Профилирование логов `NVInstaller2\LOG\` и прогон `scripts/verify_installed.ps1` на чистых образах при выходе новых веток драйверов (`625+` / `630+` / `650+`).
+- Анализ логов `C:\OpenFrankenDriver_Log\LOG.setup.exe.log` и прогон `scripts/verify_installed.ps1` на чистых VHD-образах при выходе новых веток драйверов (`625+` / `630+` / `650+`).
 - Расширение `data/devices.json` новыми Hardware ID мобильно-десктопных карт по мере появления у пользователей.
 - Мониторинг через `--audit` возможных сдвигов NVIDIA: перевод NVCPL на `AddComponent` (Store SWC), разделение ресурсов NVCPL на `.mui`-папки или изменение зависимостей от `vcruntime140*`.
