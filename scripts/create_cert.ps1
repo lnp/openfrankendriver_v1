@@ -6,6 +6,11 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $isAdmin) {
+    throw "Administrator privileges are required to register OpenFrankenDriver.cer in LocalMachine Root/TrustedPublisher. Re-run PowerShell as Administrator or pass an existing trusted --pfx."
+}
+
 if (-not (Test-Path $OutputDir)) {
     New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 }
@@ -29,6 +34,8 @@ Export-Certificate -Cert $cert -FilePath $cerPath | Out-Null
 
 Write-Host "Registering certificate in local trusted root and trusted publisher stores..."
 certutil -addstore -f Root $cerPath | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "certutil failed adding certificate to Root store (exit $LASTEXITCODE)" }
 certutil -addstore -f TrustedPublisher $cerPath | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "certutil failed adding certificate to TrustedPublisher store (exit $LASTEXITCODE)" }
 
 Write-Host "Certificate creation and local trust registration complete!"

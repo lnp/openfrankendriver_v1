@@ -21,7 +21,7 @@
 ```ini
 HKR,,RM1457588,%REG_DWORD%,1
 ```
-в разделах конфигурации реестра адаптера (`nv_miscBase_addreg__*`), драйвер `nvlddmkm.sys` игнорирует несовпадение платформы и корректно запускает устройство в полнофункциональном десктопном режиме WDDM.
+в разделах конфигурации реестра адаптера (`nv_miscBase_addreg__*` или автоматически добавляемой fallback-секции `OpenFrankenDriver_RM_AddReg`), драйвер `nvlddmkm.sys` игнорирует несовпадение платформы и корректно запускает устройство в полнофункциональном десктопном режиме WDDM.
 
 ---
 
@@ -32,7 +32,7 @@ HKR,,RM1457588,%REG_DWORD%,1
 - **Файлы ядра**: Сохраняют оригинальную цифровую подпись корпорации Microsoft (WHQL) и NVIDIA.
 - **Безопасный режим Windows**: Система работает с параметром `testsigning No`. Не требуется включать тестовый режим загрузки ОС или отключать проверку подписей (`bcdedit /set nointegritychecks on` **НЕ используется**).
 - **Античиты**: Игровые античиты уровня ядра (**Easy Anti-Cheat**, **BattlEye**, **Vanguard**, **Valve Anti-Cheat / CS2**, **FaceIT**) проверяют цифровую подпись бинарников ядра в оперативной памяти. Поскольку бинарники оригинальные, античиты работают штатно и без блокировок.
-- **Каталог безопасности (`nv_disp.cat`)**: Из-за изменения `nv_dispi.inf` генерируется собственный рекурсивный каталог Microsoft Security Catalog по всем файлам `Display.Driver` (включая временно распакованный `nvngx_dlssd.dll`) через системную утилиту `makecat.exe` и подписывается сертификатом со штампом времени RFC3161 DigiCert напрямую в `Display.Driver\NV_DISP.CAT`.
+- **Каталог безопасности (`CatalogFile=` / `nv_disp.cat`)**: Из-за изменения `nv_dispi.inf` имя каталога считывается из директивы `CatalogFile=` в `[Version]` (по умолчанию `nv_disp.cat`), генерируется рекурсивный Microsoft Security Catalog по всем файлам `Display.Driver` (с временной распаковкой `.dl_`/`.ex_`/`.sy_` файлов) через системную утилиту `makecat.exe` и подписывается сертификатом со штампом времени RFC3161 (DigiCert / Sectigo).
 
 ---
 
@@ -41,22 +41,22 @@ HKR,,RM1457588,%REG_DWORD%,1
 В оригинальном драйвере FrankenDriver при установке на чистую систему всплывало предупреждающее окно Windows Security красного цвета («Windows не может проверить издателя этого драйвера»), требующее ручного подтверждения или предварительной ручной установки сертификата через оснастку `certmgr.msc`.
 
 В OpenFrankenDriver реализован нативный механизм автоматической регистрации доверия:
-1. В манифесте `setup.cfg` объявлен скрытый субпакет:
+1. В манифесте `setup.cfg` объявлен скрытый обязательный субпакет:
    ```xml
-   <sub-package name="FrankenDriverCert" disposition="default" hidden="true" />
+   <sub-package name="FrankenDriverCert" disposition="critical" hidden="true" />
    ```
-2. Основной видеодрайвер имеет зависимость от этого пакета:
+2. Основной видеодрайвер имеет жёсткую зависимость от этого пакета:
    ```xml
    <sub-package name="Display.Driver" disposition="critical">
        <dependencies>
            <package package="FrankenDriverCert" type="after" />
+           <package package="FrankenDriverCert" type="requires" />
        </dependencies>
    ```
-3. Сценарий `FrankenDriver.nvi` вызывает системную утилиту Windows `certutil.exe` и регистрирует открытый ключ сертификата в трёх локальных хранилищах компьютера:
+3. Сценарий `FrankenDriver.nvi` вызывает системную утилиту Windows `certutil.exe` и регистрирует открытый ключ сертификата в двух локальных хранилищах компьютера:
    - `Root` (Доверенные корневые центры сертификации);
-   - `CA` (Промежуточные центры сертификации);
    - `TrustedPublisher` (Доверенные издатели).
-4. В результате Windows считает инсталлятор и все связанные компоненты доверенными: установка проходит **в один клик без единого предупреждения**.
+4. В результате Windows считает драйвер доверенным и устанавливает пакет без красного окна Windows Security (о поведении SmartScreen и Smart App Control см. [Руководство по установке](TROUBLESHOOTING.md)).
 
 ---
 
@@ -79,17 +79,14 @@ HKR,,RM1457588,%REG_DWORD%,1
 Библиотека `DisplayDriverExt.dll` принудительно стирает файлы `nvcplui.exe` и `nvcpluir.dll` из директории `Program Files\NVIDIA Corporation\Control Panel Client\` спустя ровно 4 секунды после распаковки.
 
 ### 4.3 Решение в OpenFrankenDriver
-1. В `DisplayDriver.nvi` строка вызова `removeCPLInstallData` нейтрализована (закомментирована).
+1. В `DisplayDriver.nvi` фаза `removeCPLInstallData` удаляется, а очистка конфликтующей Store-панели (`removeStoreCPLApp` / `deleteStoreAppRegKeys`) включается безусловно для DCH.
 2. Создан независимый субпакет `Display.NVCPL`, содержащий Win32-бинарники, извлечённые из заводского пакета NVIDIA:
    - `nvcplui.exe` — исполняемый файл Панели управления;
    - `nvcpluir.dll` — библиотека локализации и интерфейсных ресурсов (включая русский язык);
    - `nvImage.dll` — графический рендерер панели;
-   - `NvGpuUtilization.exe` — модуль мониторинга загрузки ГП.
-3. Развёртывание выполняется нативной C-утилитой `install_helper.exe` на фазе `when="installClose"` — строго после того, как все компоненты NVIDIA завершили работу.
-4. Создаются корректные ANSI/Unicode ярлыки `NVIDIA Control Panel.lnk` на Рабочем столе и в Меню «Пуск», регистрируется пункт контекстного меню рабочего стола и прописывается флаг:
-   ```ini
-   HKLM\SOFTWARE\NVIDIA Corporation\Global\NVTweak -> EnableNvcplUIOnDCH = 1
-   ```
+   - `NvGpuUtilization.exe` — модуль мониторинга загрузки ГП;
+   - `EULA.txt` — лицензионное соглашение панели.
+3. Развёртывание файлов, очистка `InstalledPfns` и создание ярлыков `NVIDIA Control Panel.lnk` (Рабочий стол + «Пуск») выполняются статичной C-утилитой `install_helper.exe` на фазе `when="installClose"`, а ключи реестра `App Paths`, контекстного меню и `NVTweak` (`EnableNvcplUIOnDCH = 1`) прописываются и удаляются декларативно средствами `NVI2` через [`src/NVCPL.nvi`](../src/NVCPL.nvi). Защита `Parameters\Global\Startup\*` для `nvxdapix.dll` прописана в `nv_dispi.inf` (`Display.Driver`).
 
 ---
 
@@ -111,8 +108,8 @@ pe.OPTIONAL_HEADER.DATA_DIRECTORY[sec_idx].Size = 0
 ```
 
 ### 5.2 Совместимость со старым распаковщиком NVIDIA
-`PackageLauncher.exe` не поддерживает современные алгоритмы сжатия исполняемых файлов 7-Zip (BCJ2, фильтры ARM64). Для стабильной и быстрой распаковки упаковщик 7-Zip вызывается со строгим флагом `-mf=off` и оптимальным уровнем `-mx=4`:
+`PackageLauncher.exe` не поддерживает современные алгоритмы сжатия исполняемых файлов 7-Zip (BCJ2, фильтры ARM64), а при отключённом solid-режиме (`-ms=off`) многократно теряет скорость на начальной распаковке нескольких сотен отдельных потоков. Для стабильной и быстрой распаковки упаковщик 7-Zip вызывается со строгими флагами `-mf=off -ms=on` (и уровнем `-mx=4` по умолчанию, либо `-mx=1` при `--fast`):
 ```cmd
 7z.exe a payload.7z <files> -m0=LZMA2:d24 -mf=off -mx=4 -ms=on -mmt=16
 ```
-После склейки готовый бинарник подписывается локальным сертификатом со штампом времени DigiCert RFC3161 и проходит финальную проверку `signtool verify /pa`.
+Кроме того, для передачи `-log:<dir> -loglevel:6` (включено по умолчанию через `--install-log`) в конфиге SFX ставится `ExecuteFile="setup.exe"` и `ExecuteParameters="..."` вместо устаревшего JS-блока, а все локальные кастомные NVI-субпакеты (`FrankenDriverCert`, `Display.NVCPL`) обязаны иметь `bare="false"` (иначе `NVI2` пытается скачать их по сети и падает с `0xe0e00099`). После склейки готовый бинарник подписывается локальным сертификатом со штампом времени DigiCert RFC3161 и проходит финальную проверку `signtool verify /pa`.

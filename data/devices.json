@@ -55,426 +55,366 @@
       "PCI\\VEN_10DE&DEV_2BB1&SUBSYS_204B10DE"
     ]
   },
+  "profile_fallbacks": {
+    "turing_quadro_mobile": "turing_geforce",
+    "turing_gtx": "turing_geforce",
+    "ampere_workstation": "ampere_geforce",
+    "ampere_rtx3050": "ampere_geforce",
+    "ada_workstation_mid": "ada_geforce_mid",
+    "ada_workstation_high": "ada_geforce_high",
+    "ada_geforce_high": "ada_geforce_mid",
+    "blackwell_workstation": "blackwell_geforce"
+  },
   "devices": [
     {
       "hwid": "PCI\\VEN_10DE&DEV_1E93",
       "name": "NVIDIA GeForce RTX 2080 Super",
-      "profile": "turing_geforce",
-      "token": "NVIDIA_DEV.1E93"
+      "profile": "turing_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_1E93&SUBSYS_000010DE",
       "name": "NVIDIA GeForce RTX 2080m Super",
-      "profile": "turing_geforce",
-      "token": "NVIDIA_DEV.1E93.0000.10DE"
+      "profile": "turing_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_1ED3",
       "name": "NVIDIA GeForce RTX 2080 Super",
-      "profile": "turing_geforce",
-      "token": "NVIDIA_DEV.1ED3"
+      "profile": "turing_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_1E90",
       "name": "NVIDIA GeForce RTX 2080",
-      "profile": "turing_geforce",
-      "token": "NVIDIA_DEV.1E90"
+      "profile": "turing_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_1E90&SUBSYS_000010DE",
       "name": "NVIDIA GeForce RTX 2080m",
-      "profile": "turing_geforce",
-      "token": "NVIDIA_DEV.1E90.0000.10DE"
+      "profile": "turing_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_1ED0",
       "name": "NVIDIA GeForce RTX 2080",
-      "profile": "turing_geforce",
-      "token": "NVIDIA_DEV.1ED0"
+      "profile": "turing_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_1E91",
       "name": "NVIDIA GeForce RTX 2070 Super",
-      "profile": "turing_geforce",
-      "token": "NVIDIA_DEV.1E91"
+      "profile": "turing_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_1ED1",
       "name": "NVIDIA GeForce RTX 2070 Super",
-      "profile": "turing_geforce",
-      "token": "NVIDIA_DEV.1ED1"
+      "profile": "turing_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_1F10",
       "name": "NVIDIA GeForce RTX 2070",
-      "profile": "turing_geforce",
-      "token": "NVIDIA_DEV.1F10"
+      "profile": "turing_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_1F14",
       "name": "NVIDIA GeForce RTX 2070",
-      "profile": "turing_geforce",
-      "token": "NVIDIA_DEV.1F14"
+      "profile": "turing_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_1F14&SUBSYS_000010DE",
       "name": "NVIDIA GeForce RTX 2070m",
-      "profile": "turing_geforce",
-      "token": "NVIDIA_DEV.1F14.0000.10DE"
+      "profile": "turing_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_1F50",
       "name": "NVIDIA GeForce RTX 2070",
-      "profile": "turing_geforce",
-      "token": "NVIDIA_DEV.1F50"
+      "profile": "turing_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_1F54",
       "name": "NVIDIA GeForce RTX 2070",
-      "profile": "turing_geforce",
-      "token": "NVIDIA_DEV.1F54"
+      "profile": "turing_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_1F11",
       "name": "NVIDIA GeForce RTX 2060",
-      "profile": "turing_geforce",
-      "token": "NVIDIA_DEV.1F11"
+      "profile": "turing_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_1F12",
       "name": "NVIDIA GeForce RTX 2060",
-      "profile": "turing_geforce",
-      "token": "NVIDIA_DEV.1F12"
+      "profile": "turing_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_1F15",
       "name": "NVIDIA GeForce RTX 2060",
-      "profile": "turing_geforce",
-      "token": "NVIDIA_DEV.1F15"
+      "profile": "turing_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_1F51",
       "name": "NVIDIA GeForce RTX 2060",
-      "profile": "turing_geforce",
-      "token": "NVIDIA_DEV.1F51"
+      "profile": "turing_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_1F52",
       "name": "NVIDIA GeForce RTX 2060",
-      "profile": "turing_geforce",
-      "token": "NVIDIA_DEV.1F52"
+      "profile": "turing_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_1F55",
       "name": "NVIDIA GeForce RTX 2060",
-      "profile": "turing_geforce",
-      "token": "NVIDIA_DEV.1F55"
+      "profile": "turing_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_25AD&SUBSYS_3AF817AA",
       "name": "NVIDIA GeForce RTX 2050",
-      "profile": "ampere_rtx3050",
-      "token": "NVIDIA_DEV.25AD.3AF8.17AA"
+      "profile": "ampere_rtx3050"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_1F36&SUBSYS_000010DE",
       "name": "NVIDIA Quadro RTX 3000",
-      "profile": "turing_quadro_mobile",
-      "token": "NVIDIA_DEV.1F36.0000.10DE"
+      "profile": "turing_quadro_mobile"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_2191&SUBSYS_000010DE",
       "name": "NVIDIA GeForce GTX 1660m Ti",
-      "profile": "turing_gtx",
-      "token": "NVIDIA_DEV.2191.0000.10DE"
+      "profile": "turing_gtx"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_2420&SUBSYS_000010DE",
       "name": "NVIDIA GeForce RTX 3080m Ti",
-      "profile": "ampere_geforce",
-      "token": "NVIDIA_DEV.2420.0000.10DE"
+      "profile": "ampere_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_249C&SUBSYS_00000000",
       "name": "NVIDIA GeForce RTX 3080m",
-      "profile": "ampere_geforce",
-      "token": "NVIDIA_DEV.249C.0000.0000"
+      "profile": "ampere_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_249C&SUBSYS_000010DE",
       "name": "NVIDIA GeForce RTX 3080m",
-      "profile": "ampere_geforce",
-      "token": "NVIDIA_DEV.249C.0000.10DE"
+      "profile": "ampere_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_249C&SUBSYS_44494D50",
       "name": "NVIDIA GeForce RTX 3080m",
-      "profile": "ampere_geforce",
-      "token": "NVIDIA_DEV.249C.4449.4D50"
+      "profile": "ampere_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_24B6&SUBSYS_000010DE",
       "name": "NVIDIA RTX A5000m",
-      "profile": "ampere_workstation",
-      "token": "NVIDIA_DEV.24B6.0000.10DE"
+      "profile": "ampere_workstation"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_2438&SUBSYS_000010DE",
       "name": "NVIDIA RTX A5500m",
-      "profile": "ampere_workstation",
-      "token": "NVIDIA_DEV.2438.0000.10DE"
+      "profile": "ampere_workstation"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_24A0&SUBSYS_000010DE",
       "name": "NVIDIA GeForce RTX 3070m Ti",
-      "profile": "ampere_geforce",
-      "token": "NVIDIA_DEV.24A0.0000.10DE"
+      "profile": "ampere_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_249D&SUBSYS_00000000",
       "name": "NVIDIA GeForce RTX 3070m",
-      "profile": "ampere_geforce",
-      "token": "NVIDIA_DEV.249D.0000.0000"
+      "profile": "ampere_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_249D&SUBSYS_000010DE",
       "name": "NVIDIA GeForce RTX 3070m",
-      "profile": "ampere_geforce",
-      "token": "NVIDIA_DEV.249D.0000.10DE"
+      "profile": "ampere_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_249D&SUBSYS_44494D50",
       "name": "NVIDIA GeForce RTX 3070m",
-      "profile": "ampere_geforce",
-      "token": "NVIDIA_DEV.249D.4449.4D50"
+      "profile": "ampere_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_24DD&SUBSYS_75091558",
       "name": "NVIDIA GeForce RTX 3070m",
-      "profile": "ampere_geforce",
-      "token": "NVIDIA_DEV.24DD.7509.1558"
+      "profile": "ampere_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_24B7&SUBSYS_000010DE",
       "name": "NVIDIA RTX A4000m",
-      "profile": "ampere_workstation",
-      "token": "NVIDIA_DEV.24B7.0000.10DE"
+      "profile": "ampere_workstation"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_24BA&SUBSYS_000010DE",
       "name": "NVIDIA RTX A4500m",
-      "profile": "ampere_workstation",
-      "token": "NVIDIA_DEV.24BA.0000.10DE"
+      "profile": "ampere_workstation"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_2501&SUBSYS_397E1462",
       "name": "NVIDIA GeForce RTX 3060 SUPER",
-      "profile": "ampere_geforce",
-      "token": "NVIDIA_DEV.2501.397E.1462"
+      "profile": "ampere_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_2520&SUBSYS_000010DE",
       "name": "NVIDIA GeForce RTX 3060m",
-      "profile": "ampere_geforce",
-      "token": "NVIDIA_DEV.2520.0000.10DE"
+      "profile": "ampere_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_2520&SUBSYS_44494D50",
       "name": "NVIDIA GeForce RTX 3060m",
-      "profile": "ampere_geforce",
-      "token": "NVIDIA_DEV.2520.4449.4D50"
+      "profile": "ampere_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_2521&SUBSYS_000010DE",
       "name": "NVIDIA GeForce RTX 3060m",
-      "profile": "ampere_geforce",
-      "token": "NVIDIA_DEV.2521.0000.10DE"
+      "profile": "ampere_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_2501&SUBSYS_87E81043",
       "name": "NVIDIA GeForce RTX 3060m",
-      "profile": "ampere_geforce",
-      "token": "NVIDIA_DEV.2501.87E8.1043"
+      "profile": "ampere_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_2501&SUBSYS_87EC1043",
       "name": "NVIDIA GeForce RTX 3060m",
-      "profile": "ampere_geforce",
-      "token": "NVIDIA_DEV.2501.87EC.1043"
+      "profile": "ampere_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_25A5&SUBSYS_000010DE",
       "name": "NVIDIA GeForce RTX 3050m",
-      "profile": "ampere_rtx3050",
-      "token": "NVIDIA_DEV.25A5.0000.10DE"
+      "profile": "ampere_rtx3050"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_25A2&SUBSYS_000010DE",
       "name": "NVIDIA GeForce RTX 3050m",
-      "profile": "ampere_rtx3050",
-      "token": "NVIDIA_DEV.25A2.0000.10DE"
+      "profile": "ampere_rtx3050"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_25A0&SUBSYS_000010DE",
       "name": "NVIDIA GeForce RTX 3050m Ti",
-      "profile": "ampere_rtx3050",
-      "token": "NVIDIA_DEV.25A0.0000.10DE"
+      "profile": "ampere_rtx3050"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_2523&SUBSYS_000010DE",
       "name": "NVIDIA GeForce RTX 3050m Ti",
-      "profile": "ampere_rtx3050",
-      "token": "NVIDIA_DEV.2523.0000.10DE"
+      "profile": "ampere_rtx3050"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_25B8&SUBSYS_000010DE",
       "name": "NVIDIA RTX A2000m",
-      "profile": "ampere_workstation",
-      "token": "NVIDIA_DEV.25B8.0000.10DE"
+      "profile": "ampere_workstation"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_25B8&SUBSYS_106C1043",
       "name": "NVIDIA RTX A2000m",
-      "profile": "ampere_workstation",
-      "token": "NVIDIA_DEV.25B8.106C.1043"
+      "profile": "ampere_workstation"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_25BA&SUBSYS_000010DE",
       "name": "NVIDIA RTX A2000m",
-      "profile": "ampere_workstation",
-      "token": "NVIDIA_DEV.25BA.0000.10DE"
+      "profile": "ampere_workstation"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_25FA&SUBSYS_000010DE",
       "name": "NVIDIA RTX A2000m",
-      "profile": "ampere_workstation",
-      "token": "NVIDIA_DEV.25FA.0000.10DE"
+      "profile": "ampere_workstation"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_25BC&SUBSYS_000010DE",
       "name": "NVIDIA RTX A1000m",
-      "profile": "ampere_workstation",
-      "token": "NVIDIA_DEV.25BC.0000.10DE"
+      "profile": "ampere_workstation"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_2717&SUBSYS_000010DE",
       "name": "NVIDIA GeForce RTX 4090m",
-      "profile": "ada_geforce_high",
-      "token": "NVIDIA_DEV.2717.0000.10DE"
+      "profile": "ada_geforce_high"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_2757&SUBSYS_000010DE",
       "name": "NVIDIA GeForce RTX 4090m",
-      "profile": "ada_geforce_high",
-      "token": "NVIDIA_DEV.2757.0000.10DE"
+      "profile": "ada_geforce_high"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_2730&SUBSYS_000010DE",
       "name": "NVIDIA RTX 5000 Ada Generation Laptop GPU",
-      "profile": "ada_workstation_high",
-      "token": "NVIDIA_DEV.2730.0000.10DE"
+      "profile": "ada_workstation_high"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_2C38&SUBSYS_000010DE",
       "name": "NVIDIA RTX PRO 5000 Blackwell Generation Laptop GPU",
-      "profile": "blackwell_workstation",
-      "token": "NVIDIA_DEV.2C38.0000.10DE"
+      "profile": "blackwell_workstation"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_27A0&SUBSYS_000010DE",
       "name": "NVIDIA GeForce RTX 4080m",
-      "profile": "ada_geforce_high",
-      "token": "NVIDIA_DEV.27A0.0000.10DE"
+      "profile": "ada_geforce_high"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_27E0&SUBSYS_000010DE",
       "name": "NVIDIA GeForce RTX 4080m",
-      "profile": "ada_geforce_high",
-      "token": "NVIDIA_DEV.27E0.0000.10DE"
+      "profile": "ada_geforce_high"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_2820&SUBSYS_000010DE",
       "name": "NVIDIA GeForce RTX 4070m",
-      "profile": "ada_geforce_mid",
-      "token": "NVIDIA_DEV.2820.0000.10DE"
+      "profile": "ada_geforce_mid"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_2860&SUBSYS_000010DE",
       "name": "NVIDIA GeForce RTX 4070m",
-      "profile": "ada_geforce_mid",
-      "token": "NVIDIA_DEV.2860.0000.10DE"
+      "profile": "ada_geforce_mid"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_2860&SUBSYS_17311025",
       "name": "NVIDIA GeForce RTX 4070m",
-      "profile": "ada_geforce_mid",
-      "token": "NVIDIA_DEV.2860.1731.1025"
+      "profile": "ada_geforce_mid"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_27BA&SUBSYS_000010DE",
       "name": "NVIDIA RTX 4000 Ada Generation Laptop GPU",
-      "profile": "ada_workstation_mid",
-      "token": "NVIDIA_DEV.27BA.0000.10DE"
+      "profile": "ada_workstation_mid"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_27BB&SUBSYS_000010DE",
       "name": "NVIDIA RTX 3500 Ada Generation Laptop GPU",
-      "profile": "ada_workstation_mid",
-      "token": "NVIDIA_DEV.27BB.0000.10DE"
+      "profile": "ada_workstation_mid"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_28A1&SUBSYS_000010DE",
       "name": "NVIDIA GeForce RTX 4050m",
-      "profile": "ada_geforce_mid",
-      "token": "NVIDIA_DEV.28A1.0000.10DE"
+      "profile": "ada_geforce_mid"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_28A0&SUBSYS_000010DE",
       "name": "NVIDIA GeForce RTX 4060m",
-      "profile": "ada_geforce_mid",
-      "token": "NVIDIA_DEV.28A0.0000.10DE"
+      "profile": "ada_geforce_mid"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_28B8&SUBSYS_000010DE",
       "name": "NVIDIA RTX 2000 Ada Generation Laptop GPU",
-      "profile": "ada_workstation_mid",
-      "token": "NVIDIA_DEV.28B8.0000.10DE"
+      "profile": "ada_workstation_mid"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_2C18&SUBSYS_000010DE",
       "name": "NVIDIA GeForce RTX 5090m",
-      "profile": "blackwell_geforce",
-      "token": "NVIDIA_DEV.2C18.0000.10DE"
+      "profile": "blackwell_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_2C2C&SUBSYS_0CCC1028",
       "name": "NVIDIA GeForce RTX 5080m",
-      "profile": "blackwell_geforce",
-      "token": "NVIDIA_DEV.2C2C.0CCC.1028"
+      "profile": "blackwell_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_2D00&SUBSYS_00000000",
       "name": "NVIDIA GeForce RTX 5060m",
-      "profile": "blackwell_geforce",
-      "token": "NVIDIA_DEV.2D00.0000.0000"
+      "profile": "blackwell_geforce"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_24B8&SUBSYS_000010DE",
       "name": "NVIDIA RTX A3000 Laptop GPU",
-      "profile": "ampere_workstation",
-      "token": "NVIDIA_DEV.24B8.0000.10DE"
+      "profile": "ampere_workstation"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_24B8&SUBSYS_00000000",
       "name": "NVIDIA RTX A3000 Laptop GPU",
-      "profile": "ampere_workstation",
-      "token": "NVIDIA_DEV.24B8.0000.0000"
+      "profile": "ampere_workstation"
     },
     {
       "hwid": "PCI\\VEN_10DE&DEV_2521&SUBSYS_00000000",
       "name": "NVIDIA GeForce RTX 3060m",
-      "profile": "ampere_geforce",
-      "token": "NVIDIA_DEV.2521.0000.0000"
+      "profile": "ampere_geforce"
     }
   ]
 }

@@ -1,23 +1,12 @@
-# Архитектура, узкие места и план развития OpenFrankenDriver v1 (`NVI2`)
+# Реверс-инжиниринг `NVI2` и план развития OpenFrankenDriver v1
 
-Этот документ фиксирует технические результаты анализа официального установщика NVIDIA (`PackageLauncher.exe` + `NVI2.DLL` / `NVI2UI.DLL` / `.nvi`-манифесты) и основные направления развития **ветки v1** (классический установщик NVIDIA с минимальными точечными модификациями).
+Этот документ фиксирует узкие места официального установщика NVIDIA (`PackageLauncher.exe` + `NVI2.DLL` / `NVI2UI.DLL` / `.nvi`-манифесты) и дальнейшие направления развития **ветки v1** (подробное описание архитектуры и сборки — в [ARCHITECTURE.md](ARCHITECTURE.md) и [HOW_TO_BUILD.md](HOW_TO_BUILD.md)).
 
 ---
 
 ## 1. Почему ветка v1 остаётся на базе `NVI2`
 
-OpenFrankenDriver v1 использует штатный установщик NVIDIA (`setup.exe` + `NVI2.DLL` + `NVI2UI.DLL`) и встроенный 7zSD SFX (`PackageLauncher.exe`), добавляя только:
-1. Патч `Display.Driver\nv_dispi.inf` (`scripts/inject.py` + `data/devices.json`): внедрение HWID видеокарт-мутантов и флага `HKR,,RM1457588,%REG_DWORD%,1` (обход Error 43 без патча `nvlddmkm.sys`).
-2. Два лёгких `.nvi`-субпакета:
-   - `FrankenDriver\FrankenDriver.nvi` — импорт локального сертификата в `Root`, `CA`, `TrustedPublisher` через `certutil.exe`;
-   - `Display.NVCPL\NVCPL.nvi` + `src/install_helper.c` (`install_helper.exe`) — развёртывание классической Win32 Панели управления (`nvcplui.exe`) из `Display.Driver\NVCPL\*.appx` без Microsoft Store и интернета.
-3. Точечные патчи `Display.Driver\DisplayDriver.nvi`:
-   - отключение фазы `removeCPLInstallData`, которая при установке сносила Win32 `nvcplui.exe`;
-   - удаление XML-записей `NVCPL\*` и фазы `cplAppxPackageInstall` (`Dism.exe`);
-   - добавление фазы `disableNvtoppsSSDBug` (`DisableLoad=1` для `_nvtopps` и `NvTopps`, если не передан `--keep-telemetry`).
-4. Оригинальные ядровые файлы (`nvlddmkm.sys`, Vulkan/DX/CUDA/OpenCL) **не модифицируются**; пересобирается и подписывается `Display.Driver\nv_disp.cat` (`makecat` + RFC3161) и итоговый `.exe`.
-
-Преимущество такого подхода: максимальная совместимость со штатным графом зависимостей NVIDIA (VC++ Redist, PhysX, HDAudio, опционально NVIDIA App без `--slim`, штатный `NVInstaller2` uninstall/upgrade) и минимальный объём собственного поддерживаемого кода.
+OpenFrankenDriver v1 сохраняет штатный установщик NVIDIA (`setup.exe` + `NVI2.DLL` + `PackageLauncher.exe`) ради нативной совместимости со штатным графом зависимостей (`VC++ Redist`, `PhysX`, `HDAudio`, опционально `NVIDIA App` через `--full`) и штатным удалением/обновлением `NVInstaller2`, не модифицируя ядровые бинарники (`nvlddmkm.sys`, DX/Vulkan/CUDA/OpenCL).
 
 ---
 
@@ -25,31 +14,28 @@ OpenFrankenDriver v1 использует штатный установщик NV
 
 Бинарный и структурный анализ `PackageLauncher.exe`, `NVI2.DLL`, `NVI2UI.DLL` и штатных манифестов выявил основные источники задержки:
 
-1. **Однопоточный парсинг всех `.inf` внутри `Display.Driver` (43 `.inf`, > 50 МБ):**
-   До показа выбора компонентов или прогресса `NVI2.DLL` в один поток индексирует все `.inf`-файлы в каталоге `Display.Driver\`, включая десятки ноутбучных OEM-профилей (например, `nvlti.inf` ~14.8 МБ).
+1. **Однопоточный парсинг всех `.inf` внутри `Display.Driver` (десятки `.inf`, > 50 МБ):**
+   До показа выбора компонентов или прогресса `NVI2.DLL` в один поток индексирует все `.inf`-файлы в каталоге `Display.Driver\`, включая десятки ноутбучных OEM-профилей (например, `nvlti.inf`). *(Решено в v1 удалением сторонних OEM INF по умолчанию.)*
 2. **Однопоточная 7zSD-распаковка (`PackageLauncher.exe`):**
-   Штатный стаб NVIDIA распаковывает солидный архив ощутимо медленнее многопоточного декодера при высоком словаре сжатия (частично ускорено флагами `-m0=LZMA2:d24 -mf=off -mx=4 -ms=on -mmt=16`).
+   Штатный стаб NVIDIA распаковывает солидный архив заметно медленнее при высоком словаре сжатия (оптимизировано флагами `-m0=LZMA2:d24 -mf=off -mx=4 -ms=on -mmt=16`).
 3. **Развёртывание кэша `Installer2` и обход графа `.nvi`-манифестов:**
    Движок сканирует подпакеты из `setup.cfg`, строит дерево зависимостей, проверяет constraints/MSI-продукты и копирует кэш в `C:\Program Files\NVIDIA Corporation\Installer2`.
 4. **Тяжёлый UI-стек `NVI2UI.DLL` (`MSHTML` / `AtlAxWin140` / `CLSID_WebBrowser`):**
-   Отображение прогресса и форм зависит от ActiveX-контейнера Internet Explorer и внешнего `iframe` (`gfwsl.geforce.com`).
-5. **Огромный объём `Display.Driver` за счёт Linux/WSL2-библиотек (~610–640 МБ):**
-   В десктопном драйвере лежат `.so`-библиотеки и Linux ELF `nvidia-smi` для WSL2, что замедляет упаковку, распаковку и прогон `makecat`.
+   Отображение прогресса и форм зависит от ActiveX-контейнера Internet Explorer и внешнего `iframe` (`gfwsl.geforce.com`). *(Решено в v1 удалением `presentations.cfg` в профиле по умолчанию.)*
+5. **Огромный объём `Display.Driver` за счёт Linux/WSL2-библиотек (~600 МБ):**
+   В десктопном драйвере лежат `.so`-библиотеки и Linux ELF `nvidia-smi` для WSL2, что замедляет упаковку, распаковку и прогон `makecat`. *(Решено в v1 удалением WSL2-бинарников по умолчанию.)*
 
 ---
 
-## 3. Что уже реализовано в v1 и куда развивать проект дальше
+## 3. Устойчивость к новым релизам и дальнейшие планы
 
-### Уже сделано (`621.40.1+ WHQL`)
-- Удаление Store AppX и `cplAppxPackageInstall` (`Dism.exe`) из `DisplayDriver.nvi` и каталога `Display.Driver\NVCPL`, а также синхронной очистки через `powershell.exe` и онлайн-задержек `presentations.cfg` / `NGXUpdater`.
-- Отключение `removeCPLInstallData` + автономная `Display.NVCPL` через `install_helper.c` (с поддержкой `.appx`/`.msix`/`.appxbundle`/`.msixbundle`, автосинхронизацией версии и проверкой PE-импортов через `pefile`).
-- Защита SSD от телеметрии `_nvtopps` (`disableNvtoppsSSDBug`).
-- Временная распаковка `.dl_` / `.ex_` / `.sy_` при генерации `nv_disp.cat` (`CatalogVersion=2`, SHA256, `try/finally`) и дедупликация `<HASH>`-тегов.
-- Облегчённый профиль (`slim`) по умолчанию с автодетекцией `IsNvAppComponent="true"` (удаление `NvApp` / `ShadowPlay` / `FrameViewSDK` / `NvTelemetry` / `NvContainer` / `NvVAD` / `PPC` / `NVPCF` с сохранением EULA; откат через `--full`).
-- Удаление 42 OEM `.inf` и ~610 МБ WSL2-бинарников по умолчанию (откат через `--keep-oem-infs` / `--keep-wsl`).
-- Нормализованная схема `data/devices.json` (`profiles` с пулом доноров + единый `devices`) и устойчивый `scripts/inject.py` (автодетект кодировки, перенос строк `\`, динамический `[Manufacturer]`, строгая вставка в `[Strings]`, без silent-fallback).
-- XML DOM-патчинг через `ElementTree`, расширенный `Smoke Gate` (замыкание зависимостей, `[SourceDisksFiles]` на диске, инварианты `DisplayDriver.nvi`), режим `--audit` для новых релизов NVIDIA и оффлайн-тесты `tests/` (`unittest`).
-- Динамическое извлечение 7zSD-стаба из оригинального `PackageLauncher.exe` (работает через `pefile` или бинарный fallback).
+**Уже закрыто в архитектуре v1 для облегчения перехода на новые ветки (`625+`, `630+`, `650+`):**
+- Белый список `--slim` (`SLIM_KEEP_PREFIXES`) и сохранение `NvApp\` строго по `<manifest><file>` из `setup.cfg` (не пропускает новый блоат и не теряет переименованные файлы лицензии).
+- Автоматический fallback `[OpenFrankenDriver_RM_AddReg]` при переименовании `nv_miscBase_addreg*` и чтение `CatalogFile=` из `nv_dispi.inf`.
+- Декларативный `RegisterNvTweak` в `src/NVCPL.nvi` и изоляция `Startup\*` на стороне `Display.Driver`.
+- Диагностический `python scripts/build.py --audit`: проверка `<manifest><file>` поверх `7z l`, сводка `kept`/`stripped` подпакетов, полное покрытие `data/devices.json` и дамп `<exe>`/`<custom>` фаз `DisplayDriver.nvi` при переименовании.
 
-### Дальнейшие возможные улучшения
-- Профилирование логов `NVInstaller2\LOG\` на чистых образах при появлении веток `625+` / `630+` и расширение `data/devices.json` новыми мутантовскими HWID по мере появления.
+**Дальнейшие задачи сопровождения:**
+- Профилирование логов `NVInstaller2\LOG\` и прогон `scripts/verify_installed.ps1` на чистых образах при выходе новых веток драйверов (`625+` / `630+` / `650+`).
+- Расширение `data/devices.json` новыми Hardware ID мобильно-десктопных карт по мере появления у пользователей.
+- Мониторинг через `--audit` возможных сдвигов NVIDIA: перевод NVCPL на `AddComponent` (Store SWC), разделение ресурсов NVCPL на `.mui`-папки или изменение зависимостей от `vcruntime140*`.

@@ -1,13 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<nvi name="FrankenDriverCert" title="${{title}}" version="${{version}}" versionText="${{version}}" timestamp="2026-11-30T00:00:00" disposition="default" hidden="true" no-arp="true" installerMin="2.1002.158.1207" bare="false" diskSpaceForBare="8">
-	<filter name="32bit" platform="x86"/>
-	<filter name="64bit" platform="amd64"/>
-	<constraints>
-	</constraints>
-	<dependencies>
-	</dependencies>
-	<properties>
-	</properties>
+<nvi name="FrankenDriverCert" title="${{title}}" version="${{version}}" versionText="${{version}}" timestamp="2026-11-30T00:00:00" disposition="critical" hidden="true" no-arp="true" installerMin="2.1002.158.1207" bare="false">
 	<manifest>
 		<file name="FrankenDriver.nvi"/>
 		<file name="FrankenDriver.cer"/>
@@ -17,13 +9,6 @@
 			<arg value="-addstore"/>
 			<arg value="-f"/>
 			<arg value="Root"/>
-			<arg value="${{SubPackageDirectory}}\FrankenDriver.cer"/>
-			<success value="0"/>
-		</exe>
-		<exe phase="InstallFrankenDriverCertCA" onError="ignore" name="${{SystemDirectory}}\certutil.exe" when="install" progress="120" autoTick="200">
-			<arg value="-addstore"/>
-			<arg value="-f"/>
-			<arg value="CA"/>
 			<arg value="${{SubPackageDirectory}}\FrankenDriver.cer"/>
 			<success value="0"/>
 		</exe>
@@ -38,19 +23,5 @@
 	<strings>
 		<string name="title" value="FrankenDriver certificate Installation"/>
 		<string name="version" value="2026.1"/>
-		<string name="packageType" value="full"/>
-		<string name="InstallText" value="${{InstallOnlyText}}"/>
-		<localized locale="0x0409">
-			<string name="InstallSafeModeBlockedMessage" value="${{title}} cannot be installed in safe mode."/>
-			<string name="ErrorInstallerAlreadyRunning" value="Other installations are running. Finish the other installations then try again."/>
-			<string name="InstallNotNeeded" value="Installation of ${{title}} not needed."/>
-			<string name="InstallOnlyText" value="Installing ${{title}}; This will take some time."/>
-		</localized>
-		<localized locale="0x0419">
-			<string name="InstallSafeModeBlockedMessage" value="Установить ${{title}} в безопасном режиме невозможно."/>
-			<string name="ErrorInstallerAlreadyRunning" value="Работают другие программы установки. Завершите другие процессы установки и повторите попытку."/>
-			<string name="InstallNotNeeded" value="Установка ${{title}} не требуется."/>
-			<string name="InstallOnlyText" value="Выполняется установка ${{title}}. Это займет некоторое время."/>
-		</localized>
 	</strings>
 </nvi>

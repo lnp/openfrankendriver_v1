@@ -1,83 +1,17 @@
-# Поддерживаемые видеокарты (70 моделей / конфигураций)
+# Поддерживаемые видеокарты
 
-В данном документе перечислены все 70 конфигураций видеокарт-мутантов (мобильные чипы NVIDIA на десктопных печатных платах с интерфейсом PCIe), поддерживаемых **OpenFrankenDriver**.
+Единый источник правды по всем поддерживаемым мутантам, профилям доноров и цепочкам fallback — [`data/devices.json`](../data/devices.json) (**70 конфигураций**, **12 логических профилей**).
 
-Для всех перечисленных устройств драйвер автоматически применяет:
-- Привязку Hardware ID к WDDM-секциям (`17134` для Windows 10/11 и `26200` для Windows 11);
-- Аппаратный обход «Ошибки 43» (`RM1457588 = 1`);
-- Корректное отображение названия в Диспетчере устройств и утилитах мониторинга.
+Для каждого устройства из базы при сборке автоматически применяются:
+- Привязка Hardware ID к активным секциям таблиц `[Manufacturer]` в `nv_dispi.inf` (строковые имена токенов в `[Strings]` вычисляются автоматически);
+- Аппаратный обход «Ошибки 43» (`HKR,,RM1457588,%REG_DWORD%,1`) через достижимую `AddReg`-секцию или автоматическую fallback-секцию `[OpenFrankenDriver_RM_AddReg]`;
+- Сохранение корректного имени модели в Диспетчере устройств и утилитах мониторинга.
 
-| № | Аппаратный ID (Hardware ID) | Модель видеокарты |
-|:---:|:---|:---|
-| 1 | `PCI\VEN_10DE&DEV_1E93` | **NVIDIA GeForce RTX 2080 Super** |
-| 2 | `PCI\VEN_10DE&DEV_1E93&SUBSYS_000010DE` | **NVIDIA GeForce RTX 2080m Super** |
-| 3 | `PCI\VEN_10DE&DEV_1ED3` | **NVIDIA GeForce RTX 2080 Super** |
-| 4 | `PCI\VEN_10DE&DEV_1E90` | **NVIDIA GeForce RTX 2080** |
-| 5 | `PCI\VEN_10DE&DEV_1E90&SUBSYS_000010DE` | **NVIDIA GeForce RTX 2080m** |
-| 6 | `PCI\VEN_10DE&DEV_1ED0` | **NVIDIA GeForce RTX 2080** |
-| 7 | `PCI\VEN_10DE&DEV_1E91` | **NVIDIA GeForce RTX 2070 Super** |
-| 8 | `PCI\VEN_10DE&DEV_1ED1` | **NVIDIA GeForce RTX 2070 Super** |
-| 9 | `PCI\VEN_10DE&DEV_1F10` | **NVIDIA GeForce RTX 2070** |
-| 10 | `PCI\VEN_10DE&DEV_1F14` | **NVIDIA GeForce RTX 2070** |
-| 11 | `PCI\VEN_10DE&DEV_1F14&SUBSYS_000010DE` | **NVIDIA GeForce RTX 2070m** |
-| 12 | `PCI\VEN_10DE&DEV_1F50` | **NVIDIA GeForce RTX 2070** |
-| 13 | `PCI\VEN_10DE&DEV_1F54` | **NVIDIA GeForce RTX 2070** |
-| 14 | `PCI\VEN_10DE&DEV_1F11` | **NVIDIA GeForce RTX 2060** |
-| 15 | `PCI\VEN_10DE&DEV_1F12` | **NVIDIA GeForce RTX 2060** |
-| 16 | `PCI\VEN_10DE&DEV_1F15` | **NVIDIA GeForce RTX 2060** |
-| 17 | `PCI\VEN_10DE&DEV_1F51` | **NVIDIA GeForce RTX 2060** |
-| 18 | `PCI\VEN_10DE&DEV_1F52` | **NVIDIA GeForce RTX 2060** |
-| 19 | `PCI\VEN_10DE&DEV_1F55` | **NVIDIA GeForce RTX 2060** |
-| 20 | `PCI\VEN_10DE&DEV_25AD&SUBSYS_3AF817AA` | **NVIDIA GeForce RTX 2050** |
-| 21 | `PCI\VEN_10DE&DEV_1F36&SUBSYS_000010DE` | **NVIDIA Quadro RTX 3000** |
-| 22 | `PCI\VEN_10DE&DEV_2191&SUBSYS_000010DE` | **NVIDIA GeForce GTX 1660m Ti** |
-| 23 | `PCI\VEN_10DE&DEV_2420&SUBSYS_000010DE` | **NVIDIA GeForce RTX 3080m Ti** |
-| 24 | `PCI\VEN_10DE&DEV_249C&SUBSYS_00000000` | **NVIDIA GeForce RTX 3080m** |
-| 25 | `PCI\VEN_10DE&DEV_249C&SUBSYS_000010DE` | **NVIDIA GeForce RTX 3080m** |
-| 26 | `PCI\VEN_10DE&DEV_249C&SUBSYS_44494D50` | **NVIDIA GeForce RTX 3080m** |
-| 27 | `PCI\VEN_10DE&DEV_24B6&SUBSYS_000010DE` | **NVIDIA RTX A5000m** |
-| 28 | `PCI\VEN_10DE&DEV_2438&SUBSYS_000010DE` | **NVIDIA RTX A5500m** |
-| 29 | `PCI\VEN_10DE&DEV_24A0&SUBSYS_000010DE` | **NVIDIA GeForce RTX 3070m Ti** |
-| 30 | `PCI\VEN_10DE&DEV_249D&SUBSYS_00000000` | **NVIDIA GeForce RTX 3070m** |
-| 31 | `PCI\VEN_10DE&DEV_249D&SUBSYS_000010DE` | **NVIDIA GeForce RTX 3070m** |
-| 32 | `PCI\VEN_10DE&DEV_249D&SUBSYS_44494D50` | **NVIDIA GeForce RTX 3070m** |
-| 33 | `PCI\VEN_10DE&DEV_24DD&SUBSYS_75091558` | **NVIDIA GeForce RTX 3070m** |
-| 34 | `PCI\VEN_10DE&DEV_24B7&SUBSYS_000010DE` | **NVIDIA RTX A4000m** |
-| 35 | `PCI\VEN_10DE&DEV_24BA&SUBSYS_000010DE` | **NVIDIA RTX A4500m** |
-| 36 | `PCI\VEN_10DE&DEV_2501&SUBSYS_397E1462` | **NVIDIA GeForce RTX 3060 SUPER** |
-| 37 | `PCI\VEN_10DE&DEV_2520&SUBSYS_000010DE` | **NVIDIA GeForce RTX 3060m** |
-| 38 | `PCI\VEN_10DE&DEV_2520&SUBSYS_44494D50` | **NVIDIA GeForce RTX 3060m** |
-| 39 | `PCI\VEN_10DE&DEV_2521&SUBSYS_000010DE` | **NVIDIA GeForce RTX 3060m** |
-| 40 | `PCI\VEN_10DE&DEV_2501&SUBSYS_87E81043` | **NVIDIA GeForce RTX 3060m** |
-| 41 | `PCI\VEN_10DE&DEV_2501&SUBSYS_87EC1043` | **NVIDIA GeForce RTX 3060m** |
-| 42 | `PCI\VEN_10DE&DEV_25A5&SUBSYS_000010DE` | **NVIDIA GeForce RTX 3050m** |
-| 43 | `PCI\VEN_10DE&DEV_25A2&SUBSYS_000010DE` | **NVIDIA GeForce RTX 3050m** |
-| 44 | `PCI\VEN_10DE&DEV_25A0&SUBSYS_000010DE` | **NVIDIA GeForce RTX 3050m Ti** |
-| 45 | `PCI\VEN_10DE&DEV_2523&SUBSYS_000010DE` | **NVIDIA GeForce RTX 3050m Ti** |
-| 46 | `PCI\VEN_10DE&DEV_25B8&SUBSYS_000010DE` | **NVIDIA RTX A2000m** |
-| 47 | `PCI\VEN_10DE&DEV_25B8&SUBSYS_106C1043` | **NVIDIA RTX A2000m** |
-| 48 | `PCI\VEN_10DE&DEV_25BA&SUBSYS_000010DE` | **NVIDIA RTX A2000m** |
-| 49 | `PCI\VEN_10DE&DEV_25FA&SUBSYS_000010DE` | **NVIDIA RTX A2000m** |
-| 50 | `PCI\VEN_10DE&DEV_25BC&SUBSYS_000010DE` | **NVIDIA RTX A1000m** |
-| 51 | `PCI\VEN_10DE&DEV_2717&SUBSYS_000010DE` | **NVIDIA GeForce RTX 4090m** |
-| 52 | `PCI\VEN_10DE&DEV_2757&SUBSYS_000010DE` | **NVIDIA GeForce RTX 4090m** |
-| 53 | `PCI\VEN_10DE&DEV_2730&SUBSYS_000010DE` | **NVIDIA RTX 5000 Ada Generation Laptop GPU** |
-| 54 | `PCI\VEN_10DE&DEV_2C38&SUBSYS_000010DE` | **NVIDIA RTX PRO 5000 Blackwell Generation Laptop GPU** |
-| 55 | `PCI\VEN_10DE&DEV_27A0&SUBSYS_000010DE` | **NVIDIA GeForce RTX 4080m** |
-| 56 | `PCI\VEN_10DE&DEV_27E0&SUBSYS_000010DE` | **NVIDIA GeForce RTX 4080m** |
-| 57 | `PCI\VEN_10DE&DEV_2820&SUBSYS_000010DE` | **NVIDIA GeForce RTX 4070m** |
-| 58 | `PCI\VEN_10DE&DEV_2860&SUBSYS_000010DE` | **NVIDIA GeForce RTX 4070m** |
-| 59 | `PCI\VEN_10DE&DEV_2860&SUBSYS_17311025` | **NVIDIA GeForce RTX 4070m** |
-| 60 | `PCI\VEN_10DE&DEV_27BA&SUBSYS_000010DE` | **NVIDIA RTX 4000 Ada Generation Laptop GPU** |
-| 61 | `PCI\VEN_10DE&DEV_27BB&SUBSYS_000010DE` | **NVIDIA RTX 3500 Ada Generation Laptop GPU** |
-| 62 | `PCI\VEN_10DE&DEV_28A1&SUBSYS_000010DE` | **NVIDIA GeForce RTX 4050m** |
-| 63 | `PCI\VEN_10DE&DEV_28A0&SUBSYS_000010DE` | **NVIDIA GeForce RTX 4060m** |
-| 64 | `PCI\VEN_10DE&DEV_28B8&SUBSYS_000010DE` | **NVIDIA RTX 2000 Ada Generation Laptop GPU** |
-| 65 | `PCI\VEN_10DE&DEV_2C18&SUBSYS_000010DE` | **NVIDIA GeForce RTX 5090m** |
-| 66 | `PCI\VEN_10DE&DEV_2C2C&SUBSYS_0CCC1028` | **NVIDIA GeForce RTX 5080m** |
-| 67 | `PCI\VEN_10DE&DEV_2D00&SUBSYS_00000000` | **NVIDIA GeForce RTX 5060m** |
+| Архитектура | Профили в `data/devices.json` | Устройств | Примеры моделей |
+|:---|:---|---:|:---|
+| **Turing** | `turing_geforce`, `turing_quadro_mobile`, `turing_gtx` | 21 | RTX 2080/2070/2060 (m/Super), RTX 2050, Quadro RTX 3000, GTX 1660m Ti |
+| **Ampere** | `ampere_geforce`, `ampere_rtx3050`, `ampere_workstation` | 32 | RTX 3080m Ti/3080m/3070m/3060m/3050m, RTX A1000m–A5500m |
+| **Ada Lovelace** | `ada_geforce_high`, `ada_geforce_mid`, `ada_workstation_high`, `ada_workstation_mid` | 13 | RTX 4090m/4080m/4070m/4060m/4050m, RTX 2000–5000 Ada Laptop |
+| **Blackwell** | `blackwell_geforce`, `blackwell_workstation` | 4 | RTX 5090m/5080m/5060m, RTX PRO 5000 Blackwell Laptop |
 
-> Если вашей редкой модели нет в списке, вы можете добавить её Hardware ID в `data/devices.json` и собрать драйвер заново скриптом `scripts/build.py`.
-| 68 | `PCI\VEN_10DE&DEV_24B8&SUBSYS_000010DE` | **NVIDIA RTX A3000 Laptop GPU** |
-| 69 | `PCI\VEN_10DE&DEV_24B8&SUBSYS_00000000` | **NVIDIA RTX A3000 Laptop GPU** |
-| 70 | `PCI\VEN_10DE&DEV_2521&SUBSYS_00000000` | **NVIDIA GeForce RTX 3060m (12GB)** |
+> Полный список `PCI\VEN_10DE&DEV_*` и маппинг доноров см. в [`data/devices.json`](../data/devices.json). Проверить покрытие новой версии драйвера перед сборкой можно командой `python scripts\build.py --audit`.

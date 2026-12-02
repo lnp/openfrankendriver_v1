@@ -15,8 +15,10 @@ Automates:
 
 import argparse
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+import fnmatch
 import glob
-import hashlib
 import io
 import os
 import re
@@ -37,14 +39,12 @@ if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
 from inject import (
-    _collect_rm_addreg_sections,
-    _discover_model_tables,
+    _collect_delreg_sections,
     _is_rm1457588_enabled,
-    _load_device_db,
     _parse_inf_sections,
     _parse_existing_string_keys,
-    _parse_table_hwids,
-    _resolve_profiles,
+    inject,
+    is_rm1457588_line,
     is_wsl_filename,
     iter_logical_lines,
     read_inf_text,
@@ -52,27 +52,27 @@ from inject import (
 )
 
 
-TIMESTAMP_URL = "http://timestamp.digicert.com"
+TIMESTAMP_URLS = ("http://timestamp.digicert.com", "http://timestamp.sectigo.com")
+COMPRESSED_EXT_MAP = {".dl_": ".dll", ".ex_": ".exe", ".sy_": ".sys"}
+MSVC_RUNTIME_PREFIXES = ("vcruntime", "msvcp", "concrt", "vcomp")
+NVCPL_REQUIRED_FILES = ("nvcplui.exe", "nvcpluir.dll", "nvImage.dll", "EULA.txt")
+NVCPL_OPTIONAL_FILES = ("NvGpuUtilization.exe",)
+WINDOWS_KIT_BIN_CANDIDATES = (
+    r"C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64",
+    r"C:\Program Files (x86)\Windows Kits\10\bin\10.0.22621.0\x64",
+    r"C:\Program Files (x86)\Windows Kits\10\bin\10.0.19041.0\x64",
+)
 
-SLIM_REMOVE_PATHS = [
+SLIM_NON_NVI_PATHS = (
     "App",
     "App.exe",
     "Overlay",
     "Overlay.exe",
-    "ShadowPlay",
-    "FrameViewSDK",
-    "NvApp.MessageBus",
-    "NvBackend",
-    "NvCpl",
-    "NvDLISR",
-    "NvTelemetry",
-    "NvContainer",
-    "NvVAD",
     "PPC",
     "NVPCF",
-]
+)
 
-SLIM_KEEP_NVAPP_ENTRIES = {
+SLIM_KEEP_NVAPP_FALLBACK = {
     "privacypolicy",
     "unified_eula",
     "eula",
@@ -80,65 +80,29 @@ SLIM_KEEP_NVAPP_ENTRIES = {
     "eula.txt",
 }
 
-SLIM_SUBPACKAGES = [
-    "Display.NvApp",
-    "NvContainer",
-    "NvContainer.LocalSystem",
-    "NvContainer.Session",
-    "NvContainer.User",
-    "NvPlugin.Watchdog",
-    "VirtualAudio.Driver",
-    "ShadowPlay",
-    "FrameViewSdk",
-    "Display.NvApp.MessageBus",
-    "Display.NvApp.NvBackend",
-    "Display.NvApp.NvCPL",
-    "NvDLISR",
-    "NvTelemetry",
-]
+SLIM_KEEP_PREFIXES = (
+    "display.driver",
+    "display.physx",
+    "physx",
+    "hdaudio",
+    "display.nvwmi",
+    "msvcrt",
+    "msvcruntime",
+    "display.nvcpl",
+    "frankendrivercert",
+)
 
-KNOWN_SETUP_SUBPACKAGES = set(SLIM_SUBPACKAGES) | {
-    "Display.Driver",
-    "Display.NVWMI",
-    "Display.PhysX",
-    "HDAudio.Driver",
-    "MSVCRuntime2017",
-    "MSVCRuntime2019",
-    "NVPCF",
-}
 
-KNOWN_DD_PHASES = {
-    "CheckDanglingDeviceRemoval",
-    "NGXUpdater",
-    "SetRebootForWin8KFilter",
-    "VulkanUninstall",
-    "changeDisplayResolution",
-    "checkDriverInterruptModeIssue",
-    "checkIfCleanInstall",
-    "checkIfFreshInstall",
-    "checkRemoveOptimusFilters",
-    "containerInstall",
-    "cplAppxPackageInstall",
-    "cplInstall",
-    "decideIfSameDriver",
-    "deleteDeprecatedContentProtectionDriverNameRegistry",
-    "deleteGridSWLRegistryKey",
-    "deleteMisc",
-    "deleteRMEnablePhyRepeaterRegistryKeyConditionally",
-    "deleteTrustedInsallerKey",
-    "deregisterOSCTool",
-    "getDriverStoreLocation",
-    "getNGXDriverStoreLocation",
-    "removeCPLInstallData",
-    "removeOldARPEntry",
-    "removeStoreCPLApp",
-    "removeStoreCPLAppIfNvCplUiPresent",
-    "removeUserInstalledNVCPLAppx",
-    "removeUserInstalledNVCPLAppxOnUninstall",
-    "runCacheCleanupTool",
-    "updateCPLInstallPhaseApp",
-}
-
+def _is_slim_kept_subpackage(name, keep_oem_infs=False):
+    """Return True if a setup.cfg <sub-package> belongs to the minimal core allowlist."""
+    low = (name or "").strip().lower()
+    if not low:
+        return False
+    if low.startswith(SLIM_KEEP_PREFIXES):
+        return True
+    if keep_oem_infs and (low in ("display.ppc", "nvpcf") or low.startswith(("display.ppc.", "nvpcf."))):
+        return True
+    return False
 
 def find_tool(name, default_candidates):
     """Locate a required Windows/build tool by candidate paths or PATH."""
@@ -148,20 +112,89 @@ def find_tool(name, default_candidates):
     return shutil.which(name)
 
 
+def find_sdk_tool(name):
+    """Locate a Windows SDK x64 utility (signtool.exe / makecat.exe)."""
+    return find_tool(name, [os.path.join(d, name) for d in WINDOWS_KIT_BIN_CANDIDATES])
+
+
+def _add_compressed_aliases(names, fname_low):
+    """Add lowercase filename plus decompressed .dll/.exe/.sys alias when applicable."""
+    names.add(fname_low)
+    stem, suf = os.path.splitext(fname_low)
+    if suf in COMPRESSED_EXT_MAP:
+        names.add(stem + COMPRESSED_EXT_MAP[suf])
+
+
+def _collect_driver_filenames(driver_dir):
+    """Return lowercase filenames in driver_dir including decompressed .dll/.exe/.sys aliases."""
+    names = set()
+    if os.path.isdir(driver_dir):
+        for _, _, files in os.walk(driver_dir):
+            for fname in files:
+                _add_compressed_aliases(names, fname.lower())
+    return names
+
+
+def _is_host_system_dll(sys32_dir, dll_low):
+    """Return True if dll_low exists in System32 and is an OS DLL (not MSVC CRT or GPU vendor/runtime DLL)."""
+    if not dll_low or dll_low.startswith(MSVC_RUNTIME_PREFIXES) or dll_low.startswith("nv") or dll_low in ("vulkan-1.dll", "opencl.dll"):
+        return False
+    return os.path.isfile(os.path.join(sys32_dir, dll_low))
+
+
+def verify_cer_in_root_store(cer_path):
+    """Verify public .cer is trusted in LocalMachine\\Root before unpacking multi-GB payloads."""
+    cer_ps = cer_path.replace("'", "''")
+    ps_cmd = (
+        f"$c = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2('{cer_ps}'); "
+        "if (-not (Test-Path ('Cert:\\LocalMachine\\Root\\' + $c.Thumbprint))) { exit 2 }"
+    )
+    res = subprocess.run(
+        ["powershell", "-NoProfile", "-Command", ps_cmd],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode == 2:
+        sys.exit(
+            f"[-] Error: Signing certificate '{cer_path}' is NOT installed in LocalMachine\\Root store.\n"
+            f"    Install it first (certutil -addstore -f Root \"{cer_path}\") so signtool verify /pa can pass."
+        )
+    if res.returncode != 0:
+        err_detail = (res.stderr or res.stdout or "").strip()
+        sys.exit(f"[-] Error: Failed to verify certificate '{cer_path}' in Root store (exit {res.returncode}): {err_detail}")
+
+
+def sign_file(signtool, pfx_path, pfx_pass, target_path):
+    """Sign a file with SHA256 Authenticode, retrying across fallback RFC3161 TSA servers."""
+    last_err = ""
+    for tsa_url in TIMESTAMP_URLS:
+        res = subprocess.run(
+            [signtool, "sign", "/f", pfx_path, "/p", pfx_pass, "/fd", "SHA256", "/tr", tsa_url, "/td", "SHA256", target_path],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        if res.returncode == 0:
+            out = (res.stdout or "").strip()
+            if out:
+                print(out)
+            return
+        last_err = f"{tsa_url}: {((res.stderr or '') + ' ' + (res.stdout or '')).strip()}"
+        print(f"[!] Timestamp server failed ({tsa_url}), retrying fallback...")
+    raise RuntimeError(f"signtool failed for {target_path} across all TSA servers ({last_err})")
+
+
 def resolve_signing_certs(args, repo_dir):
     """Locate .pfx/.cer signing certificates, auto-generating local cert if omitted."""
     pfx_path = args.pfx
-    cer_path = None
+    cer_path = getattr(args, "cer", None)
 
     if not pfx_path:
         default_pfx = os.path.join(repo_dir, "certs", "OpenFrankenDriver.pfx")
-        parent_pfx = os.path.join(os.path.dirname(repo_dir), "FrankenDriver_Local.pfx")
-        if os.path.exists(parent_pfx):
-            pfx_path = parent_pfx
-            cer_path = os.path.join(os.path.dirname(repo_dir), "FrankenDriver_Local.cer")
-        elif os.path.exists(default_pfx):
+        if os.path.exists(default_pfx):
             pfx_path = default_pfx
-            cer_path = os.path.join(repo_dir, "certs", "OpenFrankenDriver.cer")
+            cer_path = cer_path or os.path.join(repo_dir, "certs", "OpenFrankenDriver.cer")
         else:
             create_script = os.path.join(repo_dir, "scripts", "create_cert.ps1")
             if os.path.isfile(create_script):
@@ -172,105 +205,62 @@ def resolve_signing_certs(args, repo_dir):
                 )
                 if os.path.isfile(default_pfx):
                     pfx_path = default_pfx
-                    cer_path = os.path.join(repo_dir, "certs", "OpenFrankenDriver.cer")
+                    cer_path = cer_path or os.path.join(repo_dir, "certs", "OpenFrankenDriver.cer")
 
     if not pfx_path or not os.path.isfile(pfx_path):
         sys.exit("[-] Error: Code signing .pfx certificate not found. Pass --pfx.")
 
     if not cer_path or not os.path.isfile(cer_path):
         cand = os.path.splitext(pfx_path)[0] + ".cer"
-        if os.path.isfile(cand):
+        if not cer_path and os.path.isfile(cand):
             cer_path = cand
-        elif os.path.isfile(os.path.join(repo_dir, "certs", "OpenFrankenDriver.cer")):
+        elif not args.pfx and os.path.isfile(os.path.join(repo_dir, "certs", "OpenFrankenDriver.cer")):
             cer_path = os.path.join(repo_dir, "certs", "OpenFrankenDriver.cer")
-        elif os.path.isfile(os.path.join(os.path.dirname(repo_dir), "FrankenDriver_Local.cer")):
-            cer_path = os.path.join(os.path.dirname(repo_dir), "FrankenDriver_Local.cer")
         else:
-            sys.exit("[-] Error: Matching .cer certificate not found.")
+            sys.exit(f"[-] Error: Matching .cer certificate not found for {pfx_path} (pass --cer).")
 
     return pfx_path, cer_path
 
 
-def compile_install_helper(repo_dir, out_dir, allow_prebuilt=False):
-    """Compile src/install_helper.c using MSVC or 64-bit GCC; allow prebuilt fallback only when no compiler or opted in."""
+def _assert_x64_pe(pe_path):
+    """Verify binary is an AMD64 (0x8664) PE executable so 32-bit WOW64 redirection cannot happen."""
+    with open(pe_path, "rb") as f:
+        dos = f.read(64)
+        if len(dos) < 64 or dos[:2] != b"MZ":
+            raise RuntimeError(f"{pe_path} is not a valid PE executable")
+        pe_off = struct.unpack_from("<I", dos, 0x3C)[0]
+        f.seek(pe_off)
+        hdr = f.read(6)
+        if len(hdr) < 6 or hdr[:4] != b"PE\x00\x00":
+            raise RuntimeError(f"{pe_path} has invalid PE header")
+        machine = struct.unpack_from("<H", hdr, 4)[0]
+    if machine != 0x8664:
+        raise RuntimeError(f"{pe_path} must be x64 (0x8664), got machine=0x{machine:04x}")
+
+
+def compile_install_helper(repo_dir, out_dir, rebuild=False):
+    """Copy prebuilt src/install_helper.exe, invoking src/build_helper.bat only on --rebuild-helper or when missing."""
     src_dir = os.path.join(repo_dir, "src")
     c_src = os.path.join(src_dir, "install_helper.c")
     prebuilt_exe = os.path.join(src_dir, "install_helper.exe")
+    bat_script = os.path.join(src_dir, "build_helper.bat")
     compiled_exe = os.path.join(out_dir, "install_helper.exe")
-    compiler_attempted = False
 
-    if os.path.isfile(c_src):
-        # 1. Try Visual Studio vcvars64.bat + cl.exe
-        vcvars_candidates = [
-            r"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat",
-            r"C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat",
-            r"C:\Program Files\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\vcvars64.bat",
-            r"C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat",
-            r"C:\Program Files (x86)\Microsoft Visual Studio\2019\Community\VC\Auxiliary\Build\vcvars64.bat",
-        ]
-        vswhere = r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe"
-        if os.path.isfile(vswhere):
-            res = subprocess.run(
-                [vswhere, "-latest", "-products", "*", "-property", "installationPath"],
-                capture_output=True, text=True
-            )
-            vs_path = res.stdout.strip()
-            if vs_path:
-                vcvars_candidates.insert(0, os.path.join(vs_path, "VC", "Auxiliary", "Build", "vcvars64.bat"))
+    if rebuild or not os.path.isfile(prebuilt_exe):
+        if not (os.path.isfile(c_src) and os.path.isfile(bat_script)):
+            sys.exit("[-] Error: src/install_helper.exe not found and src/build_helper.bat unavailable.")
+        res = subprocess.run(["cmd", "/c", bat_script], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if res.returncode != 0 or not os.path.isfile(prebuilt_exe):
+            err_msg = ((res.stdout or "") + "\n" + (res.stderr or "")).strip()
+            raise RuntimeError(f"build_helper.bat failed (rc={res.returncode}):\n{err_msg}")
+        print("[+] Compiled fresh install_helper.exe via src/build_helper.bat.")
+    else:
+        if os.path.isfile(c_src) and os.path.getmtime(c_src) > os.path.getmtime(prebuilt_exe):
+            print("[!] WARNING: src/install_helper.c is newer than src/install_helper.exe (pass --rebuild-helper to recompile).")
+        print("[*] Using prebuilt src/install_helper.exe.")
 
-        vcvars = next((p for p in vcvars_candidates if os.path.isfile(p)), None)
-        cl_in_path = shutil.which("cl")
-
-        if vcvars or cl_in_path:
-            compiler_attempted = True
-            obj_file = os.path.join(out_dir, "install_helper.obj")
-            bat_file = os.path.join(out_dir, "_compile_helper.bat")
-            cl_line = (
-                f'cl /nologo /utf-8 /O2 /MT /GS- /Fo"{obj_file}" /Fe"{compiled_exe}" "{c_src}" '
-                'shell32.lib ole32.lib advapi32.lib /link /SUBSYSTEM:WINDOWS\n'
-            )
-            with open(bat_file, "w", encoding="utf-8") as bf:
-                bf.write("@echo off\r\nchcp 65001 >nul\r\n")
-                if vcvars:
-                    bf.write(f'call "{vcvars}" >nul\r\n')
-                bf.write(cl_line)
-            res = subprocess.run(["cmd", "/c", bat_file], capture_output=True, text=True)
-            for tmp in (obj_file, bat_file):
-                if os.path.exists(tmp):
-                    os.remove(tmp)
-            if res.returncode == 0 and os.path.isfile(compiled_exe):
-                print("[+] Compiled fresh install_helper.exe from src/install_helper.c (MSVC).")
-                return compiled_exe
-            err_msg = (res.stdout + "\n" + res.stderr).strip()
-            print(f"[!] MSVC compilation failed (rc={res.returncode}):\n{err_msg}")
-
-        # 2. Try 64-bit MinGW gcc only (avoid 32-bit WOW6432Node redirection)
-        gcc = shutil.which("gcc")
-        if gcc:
-            mach = subprocess.run([gcc, "-dumpmachine"], capture_output=True, text=True)
-            if "x86_64" in mach.stdout.lower():
-                compiler_attempted = True
-                res = subprocess.run(
-                    [gcc, "-O2", "-municode", "-mwindows", c_src, "-o", compiled_exe, "-lshell32", "-lole32", "-luuid", "-ladvapi32"],
-                    capture_output=True, text=True
-                )
-                if res.returncode == 0 and os.path.isfile(compiled_exe):
-                    print("[+] Compiled fresh install_helper.exe from src/install_helper.c (GCC x86_64).")
-                    return compiled_exe
-                err_msg = (res.stdout + "\n" + res.stderr).strip()
-                print(f"[!] GCC compilation failed (rc={res.returncode}):\n{err_msg}")
-
-    if compiler_attempted and not allow_prebuilt:
-        raise RuntimeError(
-            "install_helper.c compilation failed! Fix the C error or pass --allow-prebuilt-helper to use src/install_helper.exe."
-        )
-
-    if not os.path.isfile(prebuilt_exe):
-        sys.exit("[-] Error: Prebuilt src/install_helper.exe not found and no compiler succeeded.")
-    if os.path.isfile(c_src) and os.path.getmtime(c_src) > os.path.getmtime(prebuilt_exe):
-        print("[!] WARNING: src/install_helper.c is newer than prebuilt src/install_helper.exe!")
+    _assert_x64_pe(prebuilt_exe)
     shutil.copy2(prebuilt_exe, compiled_exe)
-    print("[*] Using prebuilt src/install_helper.exe.")
     return compiled_exe
 
 
@@ -305,6 +295,27 @@ def _remove_matching_children(parent, predicate):
     return removed
 
 
+def _unwrap_matching_if(parent, filter_name, phase_names):
+    """Extract only matching phase elements out of <if> matching filter_name (str, callable, or None)."""
+    unwrapped = 0
+    for idx in range(len(parent) - 1, -1, -1):
+        child = parent[idx]
+        flt = child.attrib.get("filter")
+        flt_match = filter_name is None or (filter_name(flt) if callable(filter_name) else flt == filter_name)
+        if child.tag.lower() == "if" and flt_match:
+            moved = [sub for sub in list(child) if sub.attrib.get("phase") in phase_names]
+            if moved:
+                for offset, sub in enumerate(moved):
+                    child.remove(sub)
+                    parent.insert(idx + offset, sub)
+                if len(child) == 0:
+                    parent.remove(child)
+                unwrapped += len(moved)
+                continue
+        unwrapped += _unwrap_matching_if(child, filter_name, phase_names)
+    return unwrapped
+
+
 def _remove_nvi_manifest_files(root, removed_names):
     """Remove <file name="..."/> nodes matching removed_names (by exact relpath or basename)."""
     exact_rels = set()
@@ -334,15 +345,16 @@ def _remove_nvi_manifest_files(root, removed_names):
     return removed_count
 
 
-def strip_display_driver_bloat(unpack_dir, keep_oem_infs, keep_wsl):
+def strip_display_driver_bloat(unpack_dir, keep_oem_infs, keep_wsl, preserve_infs=None):
     """Remove unused OEM/laptop INFs and/or WSL2 Linux binaries from Display.Driver and DisplayDriver.nvi."""
     driver_dir = os.path.join(unpack_dir, "Display.Driver")
     removed_files = []
+    preserved_low = {p.lower() for p in (preserve_infs or ())} | {"nv_dispi.inf"}
 
     if not keep_oem_infs:
         oem_infs = [
             f for f in os.listdir(driver_dir)
-            if f.lower().endswith(".inf") and f.lower() != "nv_dispi.inf"
+            if f.lower().endswith(".inf") and f.lower() not in preserved_low
         ]
         for fname in oem_infs:
             os.remove(os.path.join(driver_dir, fname))
@@ -398,22 +410,54 @@ def patch_display_driver_nvi(unpack_dir, keep_telemetry):
         )
     appx_phases_removed = _remove_matching_children(
         root,
-        lambda el: el.tag.lower() == "exe" and el.attrib.get("phase") in ("cplAppxPackageInstall", "removeUserInstalledNVCPLAppx"),
+        lambda el: el.tag.lower() in ("exe", "setpropertyif")
+        and el.attrib.get("phase")
+        in (
+            "cplAppxPackageInstall",
+            "removeUserInstalledNVCPLAppx",
+            "CheckIfNvCplUIPresent",
+            "removeStoreCPLAppIfNvCplUiPresent",
+        ),
     )
+    store_unwrapped = 0
     phases_el = root.find("phases")
     if phases_el is not None:
-        _remove_matching_children(
+        store_unwrapped = _unwrap_matching_if(
             phases_el,
-            lambda el: el.tag.lower() == "if" and len(el) == 0,
+            lambda flt: str(flt or "").lower().startswith("!is"),
+            {"removeStoreCPLApp", "deleteStoreAppRegKeys"},
         )
-    if appx_files_removed or appx_phases_removed:
-        print("[+] Removed Store AppX manifest entries, Dism.exe phase, and synchronous PowerShell cleanup")
+        for el in phases_el.iter():
+            if el.attrib.get("phase") in ("removeStoreCPLApp", "deleteStoreAppRegKeys"):
+                el.set("onError", "ignore")
+    for str_el in root.findall("./strings//string"):
+        if str_el.attrib.get("name") == "cplStoreAppUninstallArg":
+            val = str_el.attrib.get("value", "")
+            low_val = val.lower()
+            has_prov = "remove-appxprovisionedpackage" in low_val
+            has_appx = "remove-appxpackage" in low_val
+            quiet_ok = low_val.count("silentlycontinue") >= 2 and "-erroraction stop" not in low_val
+            if not (has_prov and has_appx and quiet_ok):
+                str_el.set(
+                    "value",
+                    (
+                        "Get-AppxPackage -AllUsers '*NVIDIACorp.NVIDIAControlPanel*' -ErrorAction SilentlyContinue | "
+                        "Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue; "
+                        "Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | "
+                        "Where-Object { $_.PackageName -like '*NVIDIACorp.NVIDIAControlPanel*' } | "
+                        "Remove-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue"
+                    ),
+                )
+    if appx_files_removed or appx_phases_removed or store_unwrapped:
+        print(
+            "[+] Removed Store AppX payload/Dism.exe phase and enabled unconditional DCH Store NVCPL cleanup"
+        )
 
     # 3. Telemetry & NGX OTA debloat
     if not keep_telemetry:
         ngx_removed = _remove_matching_children(
             root,
-            lambda el: el.tag.lower() == "custom" and (
+            lambda el: el.tag.lower() in ("custom", "exe") and (
                 el.attrib.get("phase") == "NGXUpdater" or el.attrib.get("action") == "invokeNGXUpdater"
             ),
         )
@@ -445,34 +489,64 @@ def patch_display_driver_nvi(unpack_dir, keep_telemetry):
     _write_xml(root, target_nvi)
 
 
+def _resolve_catalog_filename(driver_dir):
+    """Read CatalogFile= from [Version] in nv_dispi.inf, defaulting to nv_disp.cat."""
+    inf_path = os.path.join(driver_dir, "nv_dispi.inf")
+    if os.path.isfile(inf_path):
+        inf_text, _ = read_inf_text(inf_path)
+        ver_lines = _parse_inf_sections(inf_text.splitlines()).get("version", [])
+        for logical, _ in iter_logical_lines(ver_lines):
+            m = re.match(r"^\s*CatalogFile(?:\.[^=]+)?\s*=\s*(.+)$", logical, re.IGNORECASE)
+            if m:
+                val = m.group(1).strip().strip('"')
+                if val:
+                    return os.path.basename(val)
+    return "nv_disp.cat"
+
+
 def generate_security_catalog(unpack_dir, makecat, signtool, pfx_path, pfx_pass):
-    """Expand compressed payloads temporarily, build nv_disp.cat, and sign with RFC3161."""
+    """Expand compressed payloads temporarily, build security catalog from INF CatalogFile=, and sign with RFC3161."""
     driver_dir = os.path.join(unpack_dir, "Display.Driver")
-    cdf_path = os.path.join(driver_dir, "nv_disp.cdf")
-    cat_path = os.path.join(driver_dir, "nv_disp.cat")
+    cat_name = _resolve_catalog_filename(driver_dir)
+    cdf_name = f"{os.path.splitext(cat_name)[0]}.cdf"
+    cdf_path = os.path.join(driver_dir, cdf_name)
+    cat_path = os.path.join(driver_dir, cat_name)
 
     # Temporarily expand .dl_ / .ex_ / .sy_ so makecat hashes uncompressed destination binaries
     # while keeping original compressed files intact for DisplayDriver.nvi's <manifest>.
     temp_expanded_files = []
-    ext_map = {".dl_": ".dll", ".ex_": ".exe", ".sy_": ".sys"}
     try:
+        unknown_compressed = [
+            os.path.relpath(os.path.join(root, fname), driver_dir)
+            for root, _, files in os.walk(driver_dir)
+            for fname in files
+            if re.search(r"\.[a-z0-9]{2}_$", fname, re.I) and os.path.splitext(fname.lower())[1] not in COMPRESSED_EXT_MAP
+        ]
+        if unknown_compressed:
+            raise RuntimeError(f"Unsupported compressed extension(s) for catalog hashing: {unknown_compressed}")
+
+        expand_jobs = []
         for root, _, files in os.walk(driver_dir):
             for fname in files:
                 low = fname.lower()
                 suffix = os.path.splitext(low)[1]
-                if suffix in ext_map:
+                if suffix in COMPRESSED_EXT_MAP:
                     comp_path = os.path.join(root, fname)
-                    decomp_name = os.path.splitext(fname)[0] + ext_map[suffix]
+                    decomp_name = os.path.splitext(fname)[0] + COMPRESSED_EXT_MAP[suffix]
                     decomp_path = os.path.join(root, decomp_name)
                     if not os.path.exists(decomp_path):
                         print(f"[*] Temporarily expanding for catalog hash: {fname} -> {decomp_name}")
-                        subprocess.run(["expand", comp_path, decomp_path], check=True)
+                        expand_jobs.append((comp_path, decomp_path))
                         temp_expanded_files.append(decomp_path)
+        if expand_jobs:
+            with ThreadPoolExecutor(max_workers=min(8, len(expand_jobs))) as pool:
+                list(pool.map(lambda job: subprocess.run(["expand", job[0], job[1]], check=True, stdout=subprocess.DEVNULL), expand_jobs))
 
         raw_files = []
+        skip_names = {cat_name.lower(), cdf_name.lower(), "makecat.exe"}
         for root, _, files in os.walk(driver_dir):
             for fname in files:
-                if fname.lower() in ("nv_disp.cat", "nv_disp.cdf", "makecat.exe"):
+                if fname.lower() in skip_names:
                     continue
                 rel = os.path.relpath(os.path.join(root, fname), driver_dir)
                 raw_files.append((fname, rel))
@@ -480,7 +554,7 @@ def generate_security_catalog(unpack_dir, makecat, signtool, pfx_path, pfx_pass)
         name_counts = Counter(fname.lower() for fname, _ in raw_files)
         used_tags = set()
         with open(cdf_path, "w", encoding="utf-8") as f_cdf:
-            f_cdf.write("[CatalogHeader]\nName=nv_disp.cat\nResultDir=.\nCatalogVersion=2\nHashAlgorithms=SHA256\n\n[CatalogFiles]\n")
+            f_cdf.write(f"[CatalogHeader]\nName={cat_name}\nResultDir=.\nCatalogVersion=2\nHashAlgorithms=SHA256\n\n[CatalogFiles]\n")
             for idx, (fname, relpath) in enumerate(sorted(raw_files, key=lambda x: x[1])):
                 tag = f"F{idx:04d}_{fname}" if name_counts[fname.lower()] > 1 else fname
                 while tag.lower() in used_tags:
@@ -488,7 +562,7 @@ def generate_security_catalog(unpack_dir, makecat, signtool, pfx_path, pfx_pass)
                 used_tags.add(tag.lower())
                 f_cdf.write(f"<HASH>{tag}={relpath}\n")
 
-        subprocess.run([makecat, "-v", "nv_disp.cdf"], cwd=driver_dir, check=True)
+        subprocess.run([makecat, "-v", cdf_name], cwd=driver_dir, check=True)
     finally:
         for tmp_f in temp_expanded_files:
             if os.path.exists(tmp_f):
@@ -496,39 +570,135 @@ def generate_security_catalog(unpack_dir, makecat, signtool, pfx_path, pfx_pass)
         if os.path.exists(cdf_path):
             os.remove(cdf_path)
 
-    print("[*] Signing nv_disp.cat with RFC3161 DigiCert timestamp...")
-    subprocess.run(
-        [signtool, "sign", "/f", pfx_path, "/p", pfx_pass, "/fd", "SHA256", "/tr", TIMESTAMP_URL, "/td", "SHA256", cat_path],
-        check=True,
-    )
+    print(f"[*] Signing {cat_name} with RFC3161 timestamp...")
+    sign_file(signtool, pfx_path, pfx_pass, cat_path)
 
 
-def _extract_nvcpl_payload(store_nvcpl_dir, nvcpl_pkg_dir, required_files):
-    """Extract classic Win32 NVCPL files from .appx, .msix, .appxbundle, or .msixbundle and read version."""
-    pkg_candidates = sorted(
-        p for ext in ("*.appx", "*.msix", "*.appxbundle", "*.msixbundle")
-        for p in glob.glob(os.path.join(store_nvcpl_dir, ext))
-    )
+def _read_pe_imports(pe_path):
+    """Return lowercase imported & delay-imported DLL names for a PE file."""
+    pe = pefile.PE(pe_path, fast_load=True)
+    try:
+        pe.parse_data_directories(
+            directories=[
+                pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_IMPORT"],
+                pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_DELAY_IMPORT"],
+            ]
+        )
+        entries = list(getattr(pe, "DIRECTORY_ENTRY_IMPORT", [])) + list(getattr(pe, "DIRECTORY_ENTRY_DELAY_IMPORT", []))
+        return [e.dll.decode("ascii", errors="ignore").lower() for e in entries if e.dll]
+    finally:
+        pe.close()
+
+
+_NON_X64_BUNDLE_ARCH_RE = re.compile(r"(?:^|[_.-])(?:x86(?!_64)|arm|arm64)(?:[_.-]|$)", re.IGNORECASE)
+
+
+def _extract_nvcpl_payload(store_nvcpl_dir, nvcpl_pkg_dir, required_files, optional_files=NVCPL_OPTIONAL_FILES, custom_source=None):
+    """Extract classic Win32 NVCPL files from .appx/.msix/.bundle or --nvcpl-source dir/package."""
+
+    def _deploy_and_scan(exact_map, base_map, read_member_bytes):
+        resolved = {}
+        for req in required_files:
+            key = req.lower()
+            hit = exact_map.get(key) or base_map.get(key)
+            if not hit:
+                return False
+            resolved[req] = hit
+        mui_entries = [n for n in exact_map if n.endswith(".mui")]
+        if mui_entries:
+            raise RuntimeError(f"Control Panel package uses .mui localization files ({mui_entries[0]}); update NVCPL extractor!")
+        for opt in (optional_files or ()):
+            key = opt.lower()
+            hit = exact_map.get(key) or base_map.get(key)
+            if hit:
+                resolved[opt] = hit
+
+        for out_name, member in resolved.items():
+            dst_path = os.path.join(nvcpl_pkg_dir, out_name)
+            with open(dst_path, "wb") as out_f:
+                out_f.write(read_member_bytes(member))
+
+        if pefile is not None:
+            extracted_low = {k.lower() for k in resolved}
+            queue = [os.path.join(nvcpl_pkg_dir, k) for k in resolved if k.lower().endswith((".exe", ".dll"))]
+            while queue:
+                bin_path = queue.pop(0)
+                try:
+                    imp_dlls = _read_pe_imports(bin_path)
+                except Exception as exc:
+                    print(f"[!] Warning: skipped PE import BFS for {os.path.basename(bin_path)}: {exc}")
+                    continue
+                for low in imp_dlls:
+                    if not low or low in extracted_low or low.endswith("_app.dll"):
+                        continue
+                    hit = exact_map.get(low) or base_map.get(low)
+                    if hit:
+                        extra_name = os.path.basename(hit)
+                        extra_dst = os.path.join(nvcpl_pkg_dir, extra_name)
+                        with open(extra_dst, "wb") as out_f:
+                            out_f.write(read_member_bytes(hit))
+                        extracted_low.add(low)
+                        queue.append(extra_dst)
+        return True
+
+    if custom_source:
+        if not os.path.exists(custom_source):
+            raise RuntimeError(f"--nvcpl-source path does not exist: {custom_source}")
+        if os.path.isdir(custom_source):
+            exact_map = {}
+            base_map = {}
+            dir_entries = []
+            for root, _, files in os.walk(custom_source):
+                for fn in files:
+                    rel = os.path.relpath(os.path.join(root, fn), custom_source).replace("\\", "/")
+                    dir_entries.append((rel, fn))
+            for rel, fn in sorted(dir_entries, key=lambda x: (x[0].count("/"), len(x[0]), x[0].lower())):
+                exact_map[rel.lower()] = rel
+                base_map.setdefault(fn.lower(), rel)
+            def _read_dir_file(rel):
+                with open(os.path.join(custom_source, rel), "rb") as rf:
+                    return rf.read()
+
+            if _deploy_and_scan(exact_map, base_map, _read_dir_file):
+                print(f"[+] Extracted Win32 NVCPL from custom directory: {custom_source}")
+                return None
+            pkg_candidates = sorted(
+                p for ext in ("*.appx", "*.msix", "*.appxbundle", "*.msixbundle")
+                for p in glob.glob(os.path.join(custom_source, ext))
+            )
+        else:
+            pkg_candidates = [custom_source]
+    else:
+        pkg_candidates = sorted(
+            p for ext in ("*.appx", "*.msix", "*.appxbundle", "*.msixbundle")
+            for p in glob.glob(os.path.join(store_nvcpl_dir, ext))
+        )
+
     if not pkg_candidates:
-        raise RuntimeError("No Control Panel .appx/.msix/.bundle found under Display.Driver/NVCPL/!")
+        raise RuntimeError("No Control Panel .appx/.msix/.bundle (or valid --nvcpl-source) found!")
 
     # Prefer packages matching NVIDIAControlPanel or containing nvcplui.exe (skip VCLibs etc.)
     pkg_candidates.sort(key=lambda p: (0 if "nvcpl" in os.path.basename(p).lower() or "controlpanel" in os.path.basename(p).lower() else 1, os.path.basename(p).lower()))
 
+    def _index_zip_entries(zf):
+        exact_map = {}
+        base_map = {}
+        for n in sorted(zf.namelist(), key=lambda x: (x.count("/"), len(x))):
+            if n.endswith("/") or n.lower().startswith(("appxmetadata/", "meta-inf/")):
+                continue
+            low = n.lower()
+            exact_map[low] = n
+            base_map.setdefault(os.path.basename(low), n)
+        return exact_map, base_map
+
     def _try_extract_from_zip(zf):
-        name_map = {n.lower(): n for n in zf.namelist()}
-        if not all(req.lower() in name_map for req in required_files):
+        exact_map, base_map = _index_zip_entries(zf)
+        if not _deploy_and_scan(exact_map, base_map, zf.read):
             return False, None
-        for req in required_files:
-            actual_name = name_map[req.lower()]
-            dst_path = os.path.join(nvcpl_pkg_dir, req)
-            with open(dst_path, "wb") as out_f:
-                out_f.write(zf.read(actual_name))
-            if not os.path.isfile(dst_path):
-                raise RuntimeError(f"Failed to extract {req} from NVCPL package!")
         cpl_ver = None
-        if "appxmanifest.xml" in name_map:
-            man_root = ET.fromstring(zf.read(name_map["appxmanifest.xml"]).decode("utf-8-sig", errors="ignore"))
+        manifest_member = exact_map.get("appxmanifest.xml") or base_map.get("appxmanifest.xml")
+        if manifest_member:
+            man_root = ET.fromstring(zf.read(manifest_member).decode("utf-8-sig", errors="ignore"))
             for el in man_root.iter():
                 if el.tag.endswith("Identity") and "Version" in el.attrib:
                     cpl_ver = el.attrib["Version"]
@@ -541,7 +711,7 @@ def _extract_nvcpl_payload(store_nvcpl_dir, nvcpl_pkg_dir, required_files):
             if low.endswith("bundle"):
                 inner_pkgs = [
                     n for n in zf.namelist()
-                    if n.lower().endswith((".appx", ".msix")) and "x86" not in n.lower() and "arm" not in n.lower()
+                    if n.lower().endswith((".appx", ".msix")) and not _NON_X64_BUNDLE_ARCH_RE.search(os.path.splitext(os.path.basename(n))[0])
                 ]
                 inner_pkgs.sort(key=lambda n: (0 if ("x64" in n.lower() or "amd64" in n.lower()) else 1, n.lower()))
                 for inner in inner_pkgs:
@@ -559,44 +729,77 @@ def _extract_nvcpl_payload(store_nvcpl_dir, nvcpl_pkg_dir, required_files):
     raise RuntimeError(f"None of {pkg_candidates} contained all required NVCPL files: {required_files}")
 
 
-def _verify_nvcpl_pe_imports(nvcpl_pkg_dir, driver_dir, known_driver_files=None):
-    """Verify via pefile that extracted NVCPL binaries do not require missing non-system or *_app DLLs."""
-    if not pefile:
-        return
+def _verify_nvcpl_pe_imports(nvcpl_pkg_dir, allow_msvcrt=True):
+    """Verify x64 machine for executables and regular/delay imports of extracted NVCPL binaries without DriverStore fallback."""
+    if pefile is None:
+        raise RuntimeError("Install pefile (`pip install pefile`) to verify Display.NVCPL PE imports.")
     sys32 = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
     local_bins = {f.lower() for f in os.listdir(nvcpl_pkg_dir)}
-    driver_bins = set(known_driver_files or ())
-    ext_map = {".dl_": ".dll", ".ex_": ".exe", ".sy_": ".sys"}
-    if os.path.isdir(driver_dir):
-        for _, _, files in os.walk(driver_dir):
-            for fname in files:
-                low = fname.lower()
-                driver_bins.add(low)
-                stem, suf = os.path.splitext(low)
-                if suf in ext_map:
-                    driver_bins.add(stem + ext_map[suf])
 
-    for fname in os.listdir(nvcpl_pkg_dir):
+    for fname in sorted(os.listdir(nvcpl_pkg_dir)):
         if not fname.lower().endswith((".exe", ".dll")):
             continue
-        pe = pefile.PE(os.path.join(nvcpl_pkg_dir, fname), fast_load=True)
-        try:
-            pe.parse_data_directories(directories=[pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_IMPORT"]])
-            for entry in getattr(pe, "DIRECTORY_ENTRY_IMPORT", []):
-                dll = entry.dll.decode("ascii", errors="ignore").lower()
-                if not dll:
+        fpath = os.path.join(nvcpl_pkg_dir, fname)
+        if fname.lower().endswith(".exe"):
+            _assert_x64_pe(fpath)
+        for dll in _read_pe_imports(fpath):
+            if dll.endswith("_app.dll"):
+                raise RuntimeError(f"Display.NVCPL PE import check failed: {fname} imports UWP-only DLL '{dll}'!")
+            if dll in local_bins:
+                continue
+            if dll.startswith(("api-ms-win-", "ext-ms-win-", "ucrtbase")):
+                continue
+            if dll.startswith(MSVC_RUNTIME_PREFIXES):
+                if allow_msvcrt:
                     continue
-                if dll.endswith("_app.dll"):
-                    raise RuntimeError(f"Display.NVCPL PE import check failed: {fname} imports UWP-only DLL '{dll}'!")
-                if dll in local_bins or dll in driver_bins:
-                    continue
-                if dll.startswith(("api-ms-win-", "ext-ms-win-", "vcruntime", "msvcp", "ucrtbase")):
-                    continue
-                if os.path.isfile(os.path.join(sys32, dll)):
-                    continue
-                raise RuntimeError(f"Display.NVCPL PE import check failed: {fname} imports missing DLL '{dll}'!")
-        finally:
-            pe.close()
+                raise RuntimeError(f"Display.NVCPL PE import check failed: {fname} imports '{dll}' without MSVCRuntime or local copy!")
+            if _is_host_system_dll(sys32, dll):
+                continue
+            raise RuntimeError(f"Display.NVCPL PE import check failed: {fname} imports missing DLL '{dll}'!")
+
+
+def _compute_nvcpl_nvi_version(cpl_version, driver_version=None):
+    """Differentiate Display.NVCPL version per driver build monotonically inside dotted u16 fields."""
+    parts = [p for p in str(cpl_version or "").strip().split(".") if p.isdigit()]
+    if len(parts) < 3 or not driver_version:
+        return cpl_version
+    ver_m = re.match(r"^\s*(\d{3,4})\.(\d{2})\s*$", str(driver_version))
+    if ver_m:
+        major, minor = int(ver_m.group(1)), int(ver_m.group(2))
+        raw_tag = (major - 500) * 100 + minor if major >= 500 else major * 100 + minor
+    else:
+        digits = "".join(ch for ch in str(driver_version) if ch.isdigit())
+        if not digits:
+            return cpl_version
+        raw_tag = int(digits)
+    tag = min(max(raw_tag, 1), 65535)
+    return f"{parts[0]}.{parts[1]}.{parts[2]}.{tag}"
+
+
+def _compute_cert_nvi_version(driver_version=None, now=None):
+    """Build monotonic timestamp-based FrankenDriverCert version inside dotted u16 fields."""
+    now = now or datetime.now()
+    mmdd = now.month * 100 + now.day
+    hhmm = now.hour * 100 + now.minute
+    return f"{now.year}.{mmdd}.{hhmm}.{now.second}"
+
+
+def _resolve_driver_version(orig_exe, unpack_dir):
+    """Resolve driver version string (e.g. '621.40') from filename or setup.cfg."""
+    ver_match = re.search(r"(\d{3,4}\.\d{2})", os.path.basename(orig_exe))
+    if ver_match:
+        return ver_match.group(1)
+    cfg_ver = _read_xml(os.path.join(unpack_dir, "setup.cfg")).attrib.get("version", "")
+    cfg_match = re.search(r"(\d{3,4}\.\d{2})", cfg_ver)
+    return cfg_match.group(1) if cfg_match else (cfg_ver or "custom")
+
+
+def _has_msvcrt_subpackage(cfg_root):
+    """Return True if setup.cfg contains an MSVCRuntime subpackage."""
+    return any(
+        "msvcrt" in (sp.attrib.get("name", "").lower()) or "msvcruntime" in (sp.attrib.get("name", "").lower())
+        for sp in cfg_root.findall("./install/sub-package")
+    )
 
 
 def integrate_custom_subpackages(
@@ -606,9 +809,11 @@ def integrate_custom_subpackages(
     signtool=None,
     pfx_path=None,
     pfx_pass="1234",
-    allow_prebuilt=False,
+    driver_version=None,
+    rebuild_helper=False,
+    nvcpl_source=None,
 ):
-    """Add FrankenDriverCert (cert-hash versioned) and standalone signed Win32 Display.NVCPL subpackages."""
+    """Add FrankenDriverCert (monotonic timestamp-versioned) and standalone signed Win32 Display.NVCPL subpackages."""
     franken_pkg_dir = os.path.join(unpack_dir, "FrankenDriver")
     os.makedirs(franken_pkg_dir, exist_ok=True)
     dst_cer = os.path.join(franken_pkg_dir, "FrankenDriver.cer")
@@ -616,10 +821,7 @@ def integrate_custom_subpackages(
     franken_nvi_dst = os.path.join(franken_pkg_dir, "FrankenDriver.nvi")
     shutil.copy2(os.path.join(repo_dir, "src", "FrankenDriver.nvi"), franken_nvi_dst)
 
-    with open(dst_cer, "rb") as cf:
-        cer_digest = hashlib.sha256(cf.read()).digest()
-    v1, v2, v3 = struct.unpack_from(">HHH", cer_digest, 0)
-    cert_ver = f"2026.{v1}.{v2}.{v3}"
+    cert_ver = _compute_cert_nvi_version(driver_version=driver_version)
     franken_root = _read_xml(franken_nvi_dst)
     for st in franken_root.findall("./strings/string"):
         if st.attrib.get("name") == "version":
@@ -631,16 +833,14 @@ def integrate_custom_subpackages(
     os.makedirs(nvcpl_pkg_dir, exist_ok=True)
 
     store_nvcpl_dir = os.path.join(unpack_dir, "Display.Driver", "NVCPL")
-    cpl_files = ["nvcplui.exe", "nvcpluir.dll", "nvImage.dll", "NvGpuUtilization.exe", "EULA.txt"]
-    cpl_version = _extract_nvcpl_payload(store_nvcpl_dir, nvcpl_pkg_dir, cpl_files)
+    cpl_version = _extract_nvcpl_payload(store_nvcpl_dir, nvcpl_pkg_dir, NVCPL_REQUIRED_FILES, custom_source=nvcpl_source)
 
-    helper_exe = compile_install_helper(repo_dir, nvcpl_pkg_dir, allow_prebuilt=allow_prebuilt)
+    helper_exe = compile_install_helper(repo_dir, nvcpl_pkg_dir, rebuild=rebuild_helper)
     if signtool and pfx_path:
-        subprocess.run(
-            [signtool, "sign", "/f", pfx_path, "/p", pfx_pass, "/fd", "SHA256", "/tr", TIMESTAMP_URL, "/td", "SHA256", helper_exe],
-            check=True,
-        )
-    _verify_nvcpl_pe_imports(nvcpl_pkg_dir, os.path.join(unpack_dir, "Display.Driver"))
+        sign_file(signtool, pfx_path, pfx_pass, helper_exe)
+    cfg_path = os.path.join(unpack_dir, "setup.cfg")
+    allow_msvcrt = _has_msvcrt_subpackage(_read_xml(cfg_path)) if os.path.isfile(cfg_path) else True
+    _verify_nvcpl_pe_imports(nvcpl_pkg_dir, allow_msvcrt=allow_msvcrt)
 
     # Delete redundant Store AppX payload now that Win32 NVCPL files are extracted
     if os.path.isdir(store_nvcpl_dir):
@@ -652,20 +852,131 @@ def integrate_custom_subpackages(
         raise RuntimeError(f"Missing {nvcpl_nvi_src}")
     nvcpl_nvi_dst = os.path.join(nvcpl_pkg_dir, "NVCPL.nvi")
     shutil.copy2(nvcpl_nvi_src, nvcpl_nvi_dst)
-    if cpl_version:
-        nvcpl_root = _read_xml(nvcpl_nvi_dst)
+    nvcpl_root = _read_xml(nvcpl_nvi_dst)
+    manifest_el = nvcpl_root.find("manifest")
+    if manifest_el is not None:
+        for ch in list(manifest_el):
+            manifest_el.remove(ch)
+        payload_names = sorted(
+            f for f in os.listdir(nvcpl_pkg_dir)
+            if os.path.isfile(os.path.join(nvcpl_pkg_dir, f)) and f.lower() not in ("nvcpl.nvi", "install_helper.exe")
+        )
+        for mf in ["NVCPL.nvi", "install_helper.exe", *payload_names]:
+            ET.SubElement(manifest_el, "file", {"name": mf})
+    template_ver = None
+    strings_el = nvcpl_root.find("./strings")
+    ver_text_el = None
+    for st in nvcpl_root.findall("./strings/string"):
+        if st.attrib.get("name") == "version":
+            template_ver = st.attrib.get("value")
+        elif st.attrib.get("name") == "versionText":
+            ver_text_el = st
+    base_cpl_ver = cpl_version or template_ver
+    if base_cpl_ver:
+        effective_nvcpl_ver = _compute_nvcpl_nvi_version(base_cpl_ver, driver_version)
         for st in nvcpl_root.findall("./strings/string"):
             if st.attrib.get("name") == "version":
-                st.set("value", cpl_version)
+                st.set("value", effective_nvcpl_ver)
                 break
-        _write_xml(nvcpl_root, nvcpl_nvi_dst)
-        print(f"[+] Synced Display.NVCPL version from AppxManifest: {cpl_version}")
+        if strings_el is not None:
+            if ver_text_el is not None:
+                ver_text_el.set("value", base_cpl_ver)
+            elif effective_nvcpl_ver != base_cpl_ver:
+                ET.SubElement(strings_el, "string", {"name": "versionText", "value": base_cpl_ver})
+        src_desc = f"AppX {cpl_version}" if cpl_version else f"template {base_cpl_ver}"
+        print(f"[+] Synced Display.NVCPL version: {effective_nvcpl_ver} ({src_desc})")
+    _write_xml(nvcpl_root, nvcpl_nvi_dst)
 
 
-def apply_slim_trim(unpack_dir):
-    """Strip NVIDIA App / CEF / telemetry bloat while preserving EULA/PrivacyPolicy for setup.cfg."""
+def _resolve_setup_cfg_manifest_paths(cfg_root, locale_wildcard=False):
+    """Resolve concrete (or wildcard) <manifest><file> relative paths from setup.cfg strings."""
+    vars_map = {
+        "InstallerDllDirectory": "NVI2",
+        "ResourcesDirectory": "NVI2",
+        "LocaleName": "*" if locale_wildcard else "en-US",
+    }
+    for str_el in cfg_root.findall("./strings//string"):
+        name = str_el.attrib.get("name")
+        val = str_el.attrib.get("value")
+        if name and val is not None and name not in vars_map:
+            vars_map[name] = val
+
+    out = []
+    for mf in cfg_root.findall(".//manifest/file"):
+        raw = (mf.attrib.get("name", "") or "").strip()
+        if not raw:
+            continue
+        resolved = raw
+        for _ in range(3):
+            if "${{" not in resolved:
+                break
+            resolved = re.sub(r"\$\{\{([^}]+)\}\}", lambda m: vars_map.get(m.group(1), m.group(0)), resolved)
+        if "${{" in resolved:
+            continue
+        out.append(resolved.replace("/", "\\").lstrip("\\"))
+    return out
+
+
+def _collect_nvapp_keep_rules(unpack_dir):
+    """Derive kept NvApp top-level names/globs from setup.cfg manifest refs (with safe fallback)."""
+    exact_keep = set()
+    pattern_keep = []
+    cfg_path = os.path.join(unpack_dir, "setup.cfg")
+    if os.path.isfile(cfg_path):
+        try:
+            cfg_root = _read_xml(cfg_path)
+            for rel_norm in _resolve_setup_cfg_manifest_paths(cfg_root, locale_wildcard=True):
+                low = rel_norm.lower()
+                if low.startswith("nvapp\\"):
+                    rest = low[len("nvapp\\"):]
+                    top = rest.split("\\", 1)[0]
+                    if not top:
+                        continue
+                    if "*" in top or "?" in top:
+                        if top not in pattern_keep:
+                            pattern_keep.append(top)
+                    else:
+                        exact_keep.add(top)
+        except ET.ParseError:
+            pass
+    if not exact_keep and not pattern_keep:
+        return set(SLIM_KEEP_NVAPP_FALLBACK), ["functionalconsent_*"]
+    exact_keep.add("eula.txt")
+    return exact_keep, pattern_keep
+
+
+def apply_slim_trim(unpack_dir, removed_subpackages=None, keep_oem_infs=False):
+    """Strip NVIDIA App / CEF / telemetry bloat driven by allowlist + setup.cfg manifest refs."""
     removed = 0
-    for rel in SLIM_REMOVE_PATHS:
+    explicit_removed = set(removed_subpackages or ())
+    handled_dirs = set()
+
+    # Auto-discover top-level package directories whose *.nvi belongs to a stripped subpackage
+    for entry in sorted(os.listdir(unpack_dir)):
+        sub_dir = os.path.join(unpack_dir, entry)
+        if not os.path.isdir(sub_dir):
+            continue
+        matched = False
+        for nvi_path in glob.glob(os.path.join(sub_dir, "*.nvi")):
+            try:
+                pkg_name = _read_xml(nvi_path).attrib.get("name", "")
+            except ET.ParseError:
+                continue
+            if pkg_name and (pkg_name in explicit_removed or not _is_slim_kept_subpackage(pkg_name, keep_oem_infs=keep_oem_infs)):
+                matched = True
+                break
+        if matched:
+            handled_dirs.add(entry.lower())
+            if entry.lower() == "nvapp":
+                continue  # Handled below via setup.cfg manifest refs
+            shutil.rmtree(sub_dir)
+            removed += 1
+
+    for rel in SLIM_NON_NVI_PATHS:
+        if keep_oem_infs and rel.lower() in ("ppc", "nvpcf"):
+            continue
+        if rel.lower() in handled_dirs:
+            continue
         target = os.path.join(unpack_dir, rel)
         if os.path.isdir(target):
             shutil.rmtree(target)
@@ -676,16 +987,17 @@ def apply_slim_trim(unpack_dir):
 
     nvapp_dir = os.path.join(unpack_dir, "NvApp")
     if os.path.isdir(nvapp_dir):
+        exact_keep, pattern_keep = _collect_nvapp_keep_rules(unpack_dir)
         for entry in os.listdir(nvapp_dir):
             low = entry.lower()
-            keep = (low in SLIM_KEEP_NVAPP_ENTRIES) or low.startswith("functionalconsent_")
+            keep = (low in exact_keep) or any(fnmatch.fnmatch(low, pat) for pat in pattern_keep)
             if not keep:
                 p = os.path.join(nvapp_dir, entry)
                 if os.path.isdir(p):
                     shutil.rmtree(p)
                 else:
                     os.remove(p)
-    print(f"[+] --slim trim complete ({removed} bloat packages removed; EULA/PrivacyPolicy preserved).")
+    print(f"[+] --slim trim complete ({removed} bloat packages removed; setup.cfg legal/consent manifests preserved).")
 
 
 def _is_nvapp_subpackage(sp_elem):
@@ -696,8 +1008,8 @@ def _is_nvapp_subpackage(sp_elem):
     return False
 
 
-def update_setup_cfg(unpack_dir, slim, disable_presentations=True):
-    """Configure setup.cfg subpackages, dependencies, and offline presentation fallback via XML DOM."""
+def update_setup_cfg(unpack_dir, slim, disable_presentations=True, keep_oem_infs=False):
+    """Configure setup.cfg subpackages (allowlist in slim mode), dependencies, and offline presentation fallback."""
     cfg_path = os.path.join(unpack_dir, "setup.cfg")
     root = _read_xml(cfg_path)
     install_el = root.find("install")
@@ -706,24 +1018,22 @@ def update_setup_cfg(unpack_dir, slim, disable_presentations=True):
 
     removed_pkgs = set()
     if slim:
-        slim_set = set(SLIM_SUBPACKAGES) | {"NVPCF", "PPC", "Display.PPC"}
-        auto_detected = []
+        extra_stripped = []
         for sp in list(install_el.findall("sub-package")):
             name = sp.attrib.get("name", "")
             is_nvapp = _is_nvapp_subpackage(sp)
-            if name in slim_set or is_nvapp:
-                if is_nvapp and name not in slim_set:
-                    auto_detected.append(name)
+            if is_nvapp or not _is_slim_kept_subpackage(name, keep_oem_infs=keep_oem_infs):
+                if not is_nvapp and name and name.lower() != "display.nvapp":
+                    extra_stripped.append(name)
                 install_el.remove(sp)
                 if name:
                     removed_pkgs.add(name)
-        if auto_detected:
-            print(f"[+] Auto-detected extra IsNvAppComponent bloat subpackages: {auto_detected}")
+        if extra_stripped:
+            print(f"[+] Slim allowlist stripped additional non-core subpackages: {extra_stripped}")
 
         # Clean non-critical dangling dependencies referencing stripped bloat subpackages; preserve 'requires' for smoke check
         for sp in install_el.findall("sub-package"):
-            deps = sp.find("dependencies")
-            if deps is not None:
+            for deps in sp.findall("dependencies"):
                 for pkg_dep in list(deps.findall("package")):
                     if pkg_dep.attrib.get("package") in removed_pkgs and pkg_dep.attrib.get("type") != "requires":
                         deps.remove(pkg_dep)
@@ -734,11 +1044,13 @@ def update_setup_cfg(unpack_dir, slim, disable_presentations=True):
             lambda el: el.tag.lower() == "include" and el.attrib.get("name", "").lower().endswith("presentations.cfg"),
         )
         _remove_nvi_manifest_files(root, ["presentations.cfg", "presentations.dll", "progress.htm"])
-        if inc_removed:
-            for fname in ("presentations.cfg", "presentations.dll", "progress.htm"):
-                p = os.path.join(unpack_dir, "NVI2", fname)
-                if os.path.isfile(p):
-                    os.remove(p)
+        removed_pres_files = 0
+        for fname in ("presentations.cfg", "presentations.dll", "progress.htm"):
+            p = os.path.join(unpack_dir, "NVI2", fname)
+            if os.path.isfile(p):
+                os.remove(p)
+                removed_pres_files += 1
+        if inc_removed or removed_pres_files:
             print("[+] Disabled online NVI2 presentations.cfg (offline UI fallback active).")
 
     existing_names = {sp.attrib.get("name") for sp in install_el.findall("sub-package")}
@@ -751,67 +1063,61 @@ def update_setup_cfg(unpack_dir, slim, disable_presentations=True):
     if "Display.NVCPL" not in existing_names:
         install_el.insert(dd_idx, ET.Element("sub-package", {"name": "Display.NVCPL", "disposition": "default", "hidden": "false"}))
     if "FrankenDriverCert" not in existing_names:
-        install_el.insert(dd_idx, ET.Element("sub-package", {"name": "FrankenDriverCert", "disposition": "default", "hidden": "true"}))
+        install_el.insert(dd_idx, ET.Element("sub-package", {"name": "FrankenDriverCert", "disposition": "critical", "hidden": "true"}))
 
     deps_el = dd_elem.find("dependencies")
     if deps_el is None:
         deps_el = ET.SubElement(dd_elem, "dependencies")
-    if not any(d.attrib.get("package") == "FrankenDriverCert" for d in deps_el.findall("package")):
-        ET.SubElement(deps_el, "package", {"package": "FrankenDriverCert", "type": "after"})
+    existing_fd_deps = {d.attrib.get("type") for d in deps_el.findall("package") if d.attrib.get("package") == "FrankenDriverCert"}
+    for dep_type in ("after", "requires"):
+        if dep_type not in existing_fd_deps:
+            ET.SubElement(deps_el, "package", {"package": "FrankenDriverCert", "type": dep_type})
 
     _write_xml(root, cfg_path)
+    return removed_pkgs
 
 
-def _resolve_manifest_glob(base_dir, pattern):
-    """Expand NVI2 manifest entries; require concrete files and allow optional wildcard globs."""
-    expanded = pattern.replace("${{LocaleName}}", "en-US").replace("${{InstallerDllDirectory}}", "NVI2").replace("${{ResourcesDirectory}}", "NVI2")
-    if "${{" in expanded:
-        return True  # Runtime-evaluated variable (outside unpack_dir, e.g. SystemDirectory)
-    if "*" in expanded or "?" in expanded:
-        return True  # NVI2 wildcard manifest entries (e.g. NVI2/*.jpg) are optional globs
-    full_pat = os.path.normpath(os.path.join(base_dir, expanded))
-    return os.path.isfile(full_pat)
+def _apply_and_verify_manifests(target_dir, keep_telemetry, slim, keep_oem_infs):
+    """Apply and verify DisplayDriver.nvi and setup.cfg DOM transforms immediately."""
+    dd_nvi_path = os.path.join(target_dir, "Display.Driver", "DisplayDriver.nvi")
+    cfg_path = os.path.join(target_dir, "setup.cfg")
+    patch_display_driver_nvi(target_dir, keep_telemetry=keep_telemetry)
+    if os.path.isfile(dd_nvi_path):
+        _verify_display_driver_nvi_invariants(_read_xml(dd_nvi_path), keep_telemetry=keep_telemetry)
+    removed_subpkgs = update_setup_cfg(target_dir, slim=slim, disable_presentations=slim, keep_oem_infs=keep_oem_infs)
+    _verify_setup_cfg_invariants(_read_xml(cfg_path))
+    return removed_subpkgs
 
 
-def _collect_active_manifest_files(elem, inactive_filters):
-    """Recursively collect <file name=...> elements respecting <if>/<else> NVI2 filter branches."""
-    files = []
-    for child in elem:
-        tag = child.tag.lower()
-        if tag == "file" and "name" in child.attrib:
-            files.append(child.attrib["name"])
-        elif tag == "if":
-            flt = child.attrib.get("filter", "")
-            else_elem = child.find("else")
-            if flt in inactive_filters:
-                if else_elem is not None:
-                    files.extend(_collect_active_manifest_files(else_elem, inactive_filters))
-            else:
-                for sub in child:
-                    if sub.tag.lower() != "else":
-                        if sub.tag.lower() == "file" and "name" in sub.attrib:
-                            files.append(sub.attrib["name"])
-                        else:
-                            files.extend(_collect_active_manifest_files(sub, inactive_filters))
-        elif tag != "else":
-            files.extend(_collect_active_manifest_files(child, inactive_filters))
-    return files
-
-
-def _verify_inf_consistency(driver_dir, inf_text, slim, keep_oem_infs, keep_wsl):
-    """Verify INF integrity, CopyFiles targets, Strings coverage, and OEM/WSL2/PPC trimming invariants."""
+def _verify_inf_consistency(driver_dir, inf_text, slim, keep_oem_infs, keep_wsl, known_driver_files=None):
+    """Verify INF integrity, CopyFiles/CopyINF targets, Strings coverage, and trimming invariants."""
     raw_lines = inf_text.splitlines()
     active_lines = [strip_inf_comment(l).strip() for l in raw_lines]
     active_lines = [l for l in active_lines if l]
     active_text = "\n".join(active_lines)
+    sections = _parse_inf_sections(raw_lines)
+    delreg_secs = _collect_delreg_sections(sections)
 
     if not any(_is_rm1457588_enabled(l) for l in active_lines):
         raise RuntimeError("Smoke check failed: HKR,,RM1457588,...,1 missing or disabled in nv_dispi.inf!")
 
+    bad_rm = []
+    for sec_name, sec_lines in sections.items():
+        if sec_name in delreg_secs:
+            continue
+        for raw_line in sec_lines:
+            code = strip_inf_comment(raw_line).strip()
+            if code and is_rm1457588_line(code) and not _is_rm1457588_enabled(code):
+                bad_rm.append(code)
+    if bad_rm:
+        raise RuntimeError(f"Smoke check failed: conflicting non-1 RM1457588 directive in nv_dispi.inf: {bad_rm[0]}")
+
+    copyinf_targets = _collect_copyinf_targets(inf_text)
+    allowed_infs = {"nv_dispi.inf"} | copyinf_targets
     if not keep_oem_infs:
         leftover_infs = [
             f for f in os.listdir(driver_dir)
-            if f.lower().endswith(".inf") and f.lower() != "nv_dispi.inf"
+            if f.lower().endswith(".inf") and f.lower() not in allowed_infs
         ]
         if leftover_infs:
             raise RuntimeError(f"Smoke check failed: OEM INFs still present: {leftover_infs[:5]}")
@@ -821,16 +1127,39 @@ def _verify_inf_consistency(driver_dir, inf_text, slim, keep_oem_infs, keep_wsl)
             for fname in files:
                 if is_wsl_filename(fname):
                     raise RuntimeError(f"Smoke check failed: WSL2 binary still present: {fname}")
-        if "nv_libcuda_copyfiles" in active_text.lower() or "usermodedrivernamewsl" in active_text.lower():
-            raise RuntimeError("Smoke check failed: WSL2 sections/directives still present in nv_dispi.inf!")
+        if "usermodedrivernamewsl" in active_text.lower() or "vulkandrivernamewsl" in active_text.lower():
+            raise RuntimeError("Smoke check failed: WSL2 directives still present in nv_dispi.inf!")
 
-    sections = _parse_inf_sections(raw_lines)
-    if slim:
-        for logical, _ in iter_logical_lines(raw_lines):
-            if re.match(r"^\s*CopyINF\s*=", logical, re.IGNORECASE):
-                low_l = logical.lower()
-                if "nvpcf.inf" in low_l or "nvppc.inf" in low_l:
+    present_files = set(known_driver_files) if known_driver_files is not None else _collect_driver_filenames(driver_dir)
+    sibling_infs = set()
+    if known_driver_files is None and os.path.basename(os.path.normpath(driver_dir)).lower() == "display.driver":
+        unpack_parent = os.path.dirname(os.path.normpath(driver_dir))
+        if os.path.isdir(unpack_parent):
+            for entry in os.listdir(unpack_parent):
+                sub = os.path.join(unpack_parent, entry)
+                if os.path.isdir(sub) and entry.lower() != "display.driver":
+                    for f in os.listdir(sub):
+                        if f.lower().endswith(".inf"):
+                            sibling_infs.add(f.lower())
+    for logical, _ in iter_logical_lines(raw_lines):
+        m_copyinf = re.match(r"^\s*CopyINF\s*=\s*(.+)$", logical, re.IGNORECASE)
+        if m_copyinf:
+            for raw_inf in m_copyinf.group(1).split(","):
+                target_inf = raw_inf.strip().strip('"')
+                if not target_inf:
+                    continue
+                low_inf = target_inf.lower()
+                if slim and not keep_oem_infs and low_inf in ("nvpcf.inf", "nvppc.inf"):
                     raise RuntimeError(f"Smoke check failed: nvpcf.inf/nvppc.inf CopyINF still present in slim mode: {logical}")
+                if not keep_oem_infs:
+                    exists = (
+                        (low_inf in present_files)
+                        if known_driver_files is not None
+                        else (os.path.isfile(os.path.join(driver_dir, target_inf)) or low_inf in sibling_infs)
+                    )
+                    if not exists:
+                        raise RuntimeError(f"Smoke check failed: CopyINF target '{target_inf}' missing from Display.Driver!")
+
     defined_sections = set(sections.keys())
     for logical, _ in iter_logical_lines(raw_lines):
         m = re.match(r"^\s*CopyFiles\s*=\s*(.+)$", logical, re.IGNORECASE)
@@ -849,15 +1178,6 @@ def _verify_inf_consistency(driver_dir, inf_text, slim, keep_oem_infs, keep_wsl)
             raise RuntimeError(f"Smoke check failed: %{tok}% missing from [Strings] in nv_dispi.inf!")
 
     # Verify every file in [SourceDisksFiles] exists in Display.Driver (allowing compressed .dl_/.ex_/.sy_)
-    ext_comp = {"dll": "dl_", "exe": "ex_", "sys": "sy_"}
-    present_files = set()
-    for root_d, _, files_d in os.walk(driver_dir):
-        for fn in files_d:
-            low = fn.lower()
-            present_files.add(low)
-            for orig_ext, comp_ext in ext_comp.items():
-                if low.endswith("." + comp_ext):
-                    present_files.add(low[:-3] + orig_ext)
 
     for sec_name, sec_lines in sections.items():
         if sec_name == "sourcedisksfiles" or sec_name.startswith("sourcedisksfiles."):
@@ -868,66 +1188,98 @@ def _verify_inf_consistency(driver_dir, inf_text, slim, keep_oem_infs, keep_wsl)
                         raise RuntimeError(f"Smoke check failed: [{sec_name}] entry '{fn}' missing from Display.Driver!")
 
 
-def run_smoke_check(unpack_dir, signtool, keep_telemetry, slim=True, keep_oem_infs=False, keep_wsl=False):
-    """Validate manifests, INF integrity, dependency closure, NV_DISP.CAT signature, and NVI patch invariants."""
-    print("\n[6/8] Running pre-pack Smoke Check...")
+_REMOVED_STORE_NVCPL_PHASES = {
+    "removecplinstalldata",
+    "cplappxpackageinstall",
+    "removeuserinstallednvcplappx",
+    "checkifnvcpluipresent",
+    "removestorecplappifnvcpluipresent",
+}
 
-    # 1. Verify INF integrity, CopyFiles targets, Strings coverage, and SourceDisksFiles
-    driver_dir = os.path.join(unpack_dir, "Display.Driver")
-    inf_path = os.path.join(driver_dir, "nv_dispi.inf")
-    inf_text, _ = read_inf_text(inf_path)
-    _verify_inf_consistency(driver_dir, inf_text, slim, keep_oem_infs, keep_wsl)
 
-    # 2. Verify nv_disp.cat signature (case-insensitive match)
-    cat_candidates = [f for f in os.listdir(driver_dir) if f.lower() == "nv_disp.cat"]
-    if not cat_candidates:
-        raise RuntimeError("Smoke check failed: nv_disp.cat missing from Display.Driver!")
-    cat_path = os.path.join(driver_dir, cat_candidates[0])
-    res_cat = subprocess.run([signtool, "verify", "/pa", cat_path], capture_output=True, text=True)
-    if res_cat.returncode != 0:
-        raise RuntimeError(f"Smoke check failed: {cat_candidates[0]} signature invalid!\n{res_cat.stderr}")
+def _find_suspicious_nvi_phases(dd_root, keep_telemetry=False):
+    """Identify possibly renamed Store NVCPL DISM/AppX or NGX phases for pre-flight --audit triage."""
+    hits = []
+    for elem in dd_root.findall(".//phases//*"):
+        tag_l = elem.tag.lower()
+        if tag_l not in ("exe", "custom", "setpropertyif"):
+            continue
+        ph = elem.attrib.get("phase", "")
+        if ph in ("removeStoreCPLApp", "deleteStoreAppRegKeys"):
+            continue
+        if elem.attrib.get("when", "").lower() == "uninstall":
+            continue
+        blob = " ".join(
+            [ph.lower(), elem.attrib.get("action", "").lower(), elem.attrib.get("name", "").lower()]
+            + [a.attrib.get("value", "").lower() for a in elem.findall("./arg")]
+        )
+        if any(tok in blob for tok in ("cplapp", "cplmsix", "removecpl", "nvcplui")) or (
+            any(tok in blob for tok in ("add-appxpackage", "dism", "appx", "msix"))
+            and any(ctx in blob for ctx in ("nvcpl", "controlpanel", "cpl"))
+        ):
+            hits.append(ph or tag_l)
+        elif not keep_telemetry and ("ngxupdater" in blob or "ngxota" in blob):
+            hits.append(ph or tag_l)
+    return hits
 
-    # 3. Verify setup.cfg root <manifest>, custom subpackages, and hard dependency closure
-    cfg_path = os.path.join(unpack_dir, "setup.cfg")
-    cfg_root = _read_xml(cfg_path)
 
-    cfg_vars = {
-        s.attrib["name"]: s.attrib["value"]
-        for s in cfg_root.findall("./strings//string")
-        if "name" in s.attrib and "value" in s.attrib
-    }
+def _verify_display_driver_nvi_invariants(dd_root, keep_telemetry):
+    """Verify explicit structural invariants of patched DisplayDriver.nvi without speculative name panics."""
+    if not keep_telemetry:
+        if dd_root.find("./strings") is not None:
+            dd_str_names = {s.attrib.get("name") for s in dd_root.findall("./strings//string")}
+            for req_var in ("serviceHiveRegistryPath", "DisplayContainerServiceName"):
+                if req_var not in dd_str_names:
+                    raise RuntimeError(f"Smoke check failed: DisplayDriver.nvi missing ${{{{{req_var}}}}} needed by disableNvtoppsSSDBug!")
 
-    inactive_filters = {"x86", "!amd64", "ARM64Platform", "ARM64", "ARMPackage", "PackageTypeARM64", "xp", "minVista", "VistaAndWin7", "minWin8"}
+    for if_el in dd_root.findall(".//phases//if"):
+        if str(if_el.attrib.get("filter", "")).lower().startswith("!is"):
+            for sub in if_el.iter():
+                if sub.attrib.get("phase") in ("removeStoreCPLApp", "deleteStoreAppRegKeys"):
+                    raise RuntimeError(
+                        f"Smoke check failed: Store cleanup phase '{sub.attrib.get('phase')}' still wrapped in {if_el.attrib.get('filter')}!"
+                    )
 
-    root_manifest = cfg_root.find("manifest")
-    if root_manifest is not None:
-        for fname in _collect_active_manifest_files(root_manifest, inactive_filters):
-            resolved = fname
-            for _ in range(3):
-                for k, v in cfg_vars.items():
-                    resolved = resolved.replace(f"${{{{{k}}}}}", v)
-            if not _resolve_manifest_glob(unpack_dir, resolved):
-                raise RuntimeError(f"Smoke check failed: root setup.cfg manifest file missing: {resolved}")
+    for elem in dd_root.findall(".//phases//*"):
+        tag_l = elem.tag.lower()
+        if tag_l not in ("exe", "custom", "setpropertyif"):
+            continue
+        ph = elem.attrib.get("phase", "")
+        ph_l = ph.lower()
+        act_l = elem.attrib.get("action", "").lower()
+        if ph in ("removeStoreCPLApp", "deleteStoreAppRegKeys"):
+            if elem.attrib.get("onError") != "ignore":
+                raise RuntimeError(f"Smoke check failed: Store cleanup phase '{ph}' missing onError='ignore'!")
+            continue
+        if ph_l in _REMOVED_STORE_NVCPL_PHASES:
+            raise RuntimeError(f"Smoke check failed: removed Store NVCPL phase still present: {ph}")
+        if not keep_telemetry and (ph_l == "ngxupdater" or act_l == "invokengxupdater"):
+            raise RuntimeError(f"Smoke check failed: NGXUpdater telemetry phase still present: {ph or act_l}")
 
-    # 4. Verify custom subpackages, dependency closure, & all active subpackage .nvi <manifest> entries
+    for str_el in dd_root.findall("./strings//string"):
+        if str_el.attrib.get("name") == "cplStoreAppUninstallArg":
+            low_val = str_el.attrib.get("value", "").lower()
+            if "remove-appxprovisionedpackage" not in low_val or "remove-appxpackage" not in low_val or low_val.count("silentlycontinue") < 2 or "-erroraction stop" in low_val:
+                raise RuntimeError("Smoke check failed: cplStoreAppUninstallArg missing safe -ErrorAction SilentlyContinue cleanup!")
+
+
+def _verify_setup_cfg_manifests(cfg_root, unpack_dir, available_files=None):
+    """Verify literal and variable-resolved <manifest><file> entries in setup.cfg exist."""
+    for rel_norm in _resolve_setup_cfg_manifest_paths(cfg_root):
+        if any(ch in rel_norm for ch in ("*", "?")):
+            continue
+        if available_files is not None:
+            if rel_norm.lower() not in available_files:
+                raise RuntimeError(f"Smoke check failed: missing '{rel_norm}' referenced by setup.cfg!")
+        else:
+            if not os.path.isfile(os.path.join(unpack_dir, rel_norm)):
+                raise RuntimeError(f"Smoke check failed: missing '{rel_norm}' referenced by setup.cfg!")
+
+
+def _verify_setup_cfg_invariants(cfg_root):
+    """Verify every <package type='requires'> inside setup.cfg resolves to an active <sub-package>."""
     subpkg_elems = cfg_root.findall(".//sub-package")
     active_subpkgs = {sp.attrib.get("name") for sp in subpkg_elems if sp.attrib.get("name")}
-    for required_pkg in ("FrankenDriverCert", "Display.NVCPL", "Display.Driver"):
-        if required_pkg not in active_subpkgs:
-            raise RuntimeError(f"Smoke check failed: required sub-package '{required_pkg}' missing from setup.cfg!")
-
-    dd_sp = next(sp for sp in subpkg_elems if sp.attrib.get("name") == "Display.Driver")
-    if not any(d.attrib.get("package") == "FrankenDriverCert" for d in dd_sp.findall("./dependencies/package")):
-        raise RuntimeError("Smoke check failed: Display.Driver missing FrankenDriverCert dependency in setup.cfg!")
-
-    for rel_nvi in (
-        os.path.join("FrankenDriver", "FrankenDriver.nvi"),
-        os.path.join("Display.NVCPL", "NVCPL.nvi"),
-        os.path.join("Display.Driver", "DisplayDriver.nvi"),
-    ):
-        if not os.path.isfile(os.path.join(unpack_dir, rel_nvi)):
-            raise RuntimeError(f"Smoke check failed: required NVI manifest missing: {rel_nvi}")
-
     for sp in subpkg_elems:
         sp_name = sp.attrib.get("name", "<unknown>")
         for dep in sp.findall("./dependencies/package"):
@@ -936,144 +1288,239 @@ def run_smoke_check(unpack_dir, signtool, keep_telemetry, slim=True, keep_oem_in
                 if req_pkg not in active_subpkgs:
                     raise RuntimeError(f"Smoke check failed: {sp_name} requires missing sub-package '{req_pkg}'!")
 
-    checked_nvis = 0
-    for root, _, files in os.walk(unpack_dir):
-        for fname in files:
-            if not fname.lower().endswith(".nvi"):
-                continue
-            nvi_path = os.path.join(root, fname)
-            try:
-                nvi_root = _read_xml(nvi_path)
-            except ET.ParseError as exc:
-                raise RuntimeError(f"Smoke check failed: invalid XML in {nvi_path}: {exc}")
-            pkg_name = nvi_root.attrib.get("name")
-            if pkg_name and pkg_name not in active_subpkgs and not pkg_name.startswith("HDAudio"):
-                continue
-            nvi_vars = dict(cfg_vars)
-            for s in nvi_root.findall("./strings//string"):
-                if "name" in s.attrib and "value" in s.attrib:
-                    nvi_vars[s.attrib["name"]] = s.attrib["value"]
-            nvi_manifest = nvi_root.find("manifest")
-            if nvi_manifest is not None:
-                nvi_inactive = set(inactive_filters)
-                for flt in nvi_root.findall("filter"):
-                    plat = flt.attrib.get("platform", "").lower()
-                    plats = [p.strip() for p in plat.split(",") if p.strip()]
-                    if plats and "amd64" not in plats:
-                        nvi_inactive.add(flt.attrib.get("name", ""))
-                for entry in _collect_active_manifest_files(nvi_manifest, nvi_inactive):
-                    resolved_entry = entry
-                    for _ in range(3):
-                        for k, v in nvi_vars.items():
-                            resolved_entry = resolved_entry.replace(f"${{{{{k}}}}}", v)
-                    if not _resolve_manifest_glob(root, resolved_entry):
-                        raise RuntimeError(f"Smoke check failed: missing manifest file '{resolved_entry}' referenced by {nvi_path}")
-            checked_nvis += 1
 
-    # 5. Verify DisplayDriver.nvi DOM patch invariants
-    dd_nvi_path = os.path.join(unpack_dir, "Display.Driver", "DisplayDriver.nvi")
-    if os.path.isfile(dd_nvi_path):
-        dd_root = _read_xml(dd_nvi_path)
-        phases = {el.attrib.get("phase") for el in dd_root.findall(".//phases//*") if "phase" in el.attrib}
-        if "removeCPLInstallData" in phases:
-            raise RuntimeError("Smoke check failed: removeCPLInstallData still active in DisplayDriver.nvi!")
-        if "cplAppxPackageInstall" in phases or "removeUserInstalledNVCPLAppx" in phases:
-            raise RuntimeError("Smoke check failed: Store AppX / PowerShell NVCPL phase still active in DisplayDriver.nvi!")
-        if any(f.attrib.get("name", "").replace("/", "\\").lower().startswith("nvcpl\\") for f in dd_root.findall(".//manifest//file")):
-            raise RuntimeError("Smoke check failed: NVCPL\\ manifest entries still present in DisplayDriver.nvi!")
-        if keep_telemetry and "disableNvtoppsSSDBug" in phases:
-            raise RuntimeError("Smoke check failed: disableNvtoppsSSDBug present in DisplayDriver.nvi despite --keep-telemetry!")
-        if not keep_telemetry:
-            if "disableNvtoppsSSDBug" not in phases:
-                raise RuntimeError("Smoke check failed: disableNvtoppsSSDBug missing from DisplayDriver.nvi!")
-            if "NGXUpdater" in phases:
-                raise RuntimeError("Smoke check failed: NGXUpdater still present in DisplayDriver.nvi!")
-
-    print(f"[+] Smoke Check passed! Verified INF, {cat_candidates[0]}, setup.cfg, and {checked_nvis} NVI manifests.")
+def _verify_nvi_arg_quotes(nvi_root, label):
+    """Ensure <arg quote='...'> only uses NVI2-supported enum value ('none') or is omitted."""
+    for arg_el in nvi_root.findall(".//exe/arg"):
+        q = arg_el.attrib.get("quote")
+        if q is not None and q != "none":
+            raise RuntimeError(
+                f"NVI schema error in {label}: unsupported <arg quote='{q}'/> (NVI2 PackageConfigParser only accepts 'none' or omitted)."
+            )
 
 
-def extract_clean_sfx_stub(orig_exe):
+def run_smoke_check(unpack_dir, signtool, keep_telemetry, slim=True, keep_oem_infs=False, keep_wsl=False):
+    """Validate INF, catalog signature, dependency closure, and modified NVI manifests."""
+    print("\n[6/8] Running pre-pack Smoke Check...")
+
+    driver_dir = os.path.join(unpack_dir, "Display.Driver")
+    inf_path = os.path.join(driver_dir, "nv_dispi.inf")
+    inf_text, _ = read_inf_text(inf_path)
+    _verify_inf_consistency(driver_dir, inf_text, slim, keep_oem_infs, keep_wsl)
+
+    expected_cat = _resolve_catalog_filename(driver_dir)
+    cat_candidates = [f for f in os.listdir(driver_dir) if f.lower() == expected_cat.lower()]
+    if not cat_candidates:
+        raise RuntimeError(f"Smoke check failed: {expected_cat} missing from Display.Driver!")
+    cat_path = os.path.join(driver_dir, cat_candidates[0])
+    res_cat = subprocess.run([signtool, "verify", "/pa", cat_path], capture_output=True, text=True)
+    if res_cat.returncode != 0:
+        raise RuntimeError(
+            f"Smoke check failed: {cat_candidates[0]} signature invalid! "
+            f"(If using custom --pfx, ensure matching .cer is installed in Root store.)\n{res_cat.stderr}"
+        )
+
+    cfg_root = _read_xml(os.path.join(unpack_dir, "setup.cfg"))
+    _verify_setup_cfg_invariants(cfg_root)
+    _verify_setup_cfg_manifests(cfg_root, unpack_dir)
+
+    for pkg_dir, nvi_name in (
+        ("FrankenDriver", "FrankenDriver.nvi"),
+        ("Display.NVCPL", "NVCPL.nvi"),
+        ("Display.Driver", "DisplayDriver.nvi"),
+    ):
+        nvi_path = os.path.join(unpack_dir, pkg_dir, nvi_name)
+        if not os.path.isfile(nvi_path):
+            raise RuntimeError(f"Smoke check failed: required NVI manifest missing: {pkg_dir}/{nvi_name}")
+        nvi_root = _read_xml(nvi_path)
+        _verify_nvi_arg_quotes(nvi_root, f"{pkg_dir}/{nvi_name}")
+        if pkg_dir in ("FrankenDriver", "Display.NVCPL"):
+            if (nvi_root.attrib.get("bare") or "").strip().lower() == "true":
+                raise RuntimeError(f"Smoke check failed: local package {pkg_dir}/{nvi_name} must not set bare=\"true\"")
+            for mf in nvi_root.findall(".//manifest/file"):
+                fname = mf.attrib.get("name", "")
+                if fname and not os.path.isfile(os.path.join(unpack_dir, pkg_dir, fname)):
+                    raise RuntimeError(f"Smoke check failed: missing '{fname}' referenced by {pkg_dir}/{nvi_name}")
+            if pkg_dir == "Display.NVCPL":
+                helper_p = os.path.join(unpack_dir, pkg_dir, "install_helper.exe")
+                if os.path.isfile(helper_p):
+                    _assert_x64_pe(helper_p)
+        else:
+            for mf in nvi_root.findall(".//manifest/file"):
+                fname = (mf.attrib.get("name", "") or "").replace("/", "\\").strip()
+                if not fname or "${{" in fname:
+                    continue
+                if not os.path.isfile(os.path.join(unpack_dir, pkg_dir, fname)):
+                    raise RuntimeError(f"Smoke check failed: missing '{fname}' referenced by {pkg_dir}/{nvi_name}")
+            _verify_display_driver_nvi_invariants(nvi_root, keep_telemetry)
+
+    print(f"[+] Smoke Check passed! Verified INF, {cat_candidates[0]}, setup.cfg, and modified NVI manifests.")
+
+
+def _resolve_sfx_setup_args(install_log, no_install_log=False):
+    """Build setup.exe CLI args for PackageLauncher ExecuteParameters, or None when disabled."""
+    if no_install_log or not install_log:
+        return None
+    log_dir = str(install_log).strip().strip('"')
+    if not log_dir:
+        return None
+    if any(ch.isspace() for ch in log_dir):
+        sys.exit("[-] Error: --install-log path must not contain spaces.")
+    return f"-log:{log_dir} -loglevel:6"
+
+
+def _inject_sfx_setup_args(config_bytes, setup_args):
+    """Configure PackageLauncher ExecuteFile/ExecuteParameters to pass extra CLI args to setup.exe."""
+    cfg_text = config_bytes.decode("utf-8")
+    nl = "\r\n" if "\r\n" in cfg_text else "\n"
+    safe_args = " ".join(str(setup_args).replace('"', "").split())
+    m_ef = re.search(r'(?ms)^ExecuteFile=".*?"\r?\n', cfg_text)
+    m_ep = re.search(r'(?m)^ExecuteParameters=".*?"\r?\n', cfg_text)
+    if m_ef and m_ep:
+        cfg_text = re.sub(r'(?ms)^ExecuteFile=".*?"(\r?\n)', lambda m: f'ExecuteFile="setup.exe"{m.group(1)}', cfg_text, count=1)
+        cfg_text = re.sub(r'(?m)^ExecuteParameters=".*?"(\r?\n)', lambda m: f'ExecuteParameters="{safe_args}"{m.group(1)}', cfg_text, count=1)
+        return cfg_text.encode("utf-8")
+    m_end = re.search(r"(?m)^;!@InstallEnd@!", cfg_text)
+    if not m_end:
+        raise RuntimeError("Could not inject setup_args into SFX config block (missing ;!@InstallEnd@!).")
+    inject_block = f'ExecuteFile="setup.exe"{nl}ExecuteParameters="{safe_args}"{nl}'
+    return (cfg_text[:m_end.start()] + inject_block + cfg_text[m_end.start():]).encode("utf-8")
+
+
+def extract_clean_sfx_stub(orig_exe, setup_args=None):
     """Dynamically locate PackageLauncher PE end + SFX config block and clear PE security directory."""
-    with open(orig_exe, "rb") as f:
-        head = f.read(8 * 1024 * 1024)
+    if pefile is None:
+        raise RuntimeError("Install pefile (`pip install pefile`) to build monolithic SFX installer.")
 
-    idx_cfg = head.find(b";!@Install@!UTF-8!")
-    search_start = idx_cfg if idx_cfg != -1 else 0
+    with open(orig_exe, "rb") as f:
+        head = f.read(32 * 1024 * 1024)
+
+    pe = pefile.PE(data=head, fast_load=True)
+    try:
+        if not pe.sections:
+            raise RuntimeError("SFX PE stub has no sections!")
+        pe_end = max(s.PointerToRawData + s.SizeOfRawData for s in pe.sections)
+    finally:
+        pe.close()
+
+    idx_cfg = head.find(b";!@Install@!UTF-8!", pe_end)
+    search_start = idx_cfg if idx_cfg != -1 else pe_end
     idx_7z = head.find(b"7z\xbc\xaf\x27\x1c", search_start)
     if idx_7z == -1:
         raise RuntimeError("Could not locate 7z payload signature in official NVIDIA installer!")
 
-    if pefile:
-        pe = pefile.PE(data=head[:idx_7z], fast_load=True)
-        try:
-            if not pe.sections:
-                raise RuntimeError("SFX PE stub has no sections!")
-            pe_end = max(s.PointerToRawData + s.SizeOfRawData for s in pe.sections)
-        finally:
-            pe.close()
-        if pe_end > idx_7z:
-            raise RuntimeError(f"PE end ({pe_end}) overlaps 7z payload offset ({idx_7z})!")
-        pe_full = pefile.PE(data=head[:pe_end])
-        try:
-            sec_idx = pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_SECURITY"]
-            pe_full.OPTIONAL_HEADER.DATA_DIRECTORY[sec_idx].VirtualAddress = 0
-            pe_full.OPTIONAL_HEADER.DATA_DIRECTORY[sec_idx].Size = 0
-            clean_pe = pe_full.write()
-        finally:
-            pe_full.close()
-    else:
-        if idx_cfg == -1 or idx_cfg >= idx_7z:
-            raise RuntimeError("Install pefile (`pip install pefile`) or could not find SFX config marker.")
-        pe_end = idx_cfg
-        pe_part = bytearray(head[:pe_end])
-        if len(pe_part) < 0x40:
-            raise RuntimeError("SFX PE stub is truncated.")
-        e_lfanew = struct.unpack_from("<I", pe_part, 0x3C)[0]
-        if e_lfanew + 26 > len(pe_part):
-            raise RuntimeError("Invalid e_lfanew in SFX PE stub.")
-        magic = struct.unpack_from("<H", pe_part, e_lfanew + 24)[0]
-        if magic == 0x10B:
-            sec_dir_offset = e_lfanew + 24 + 96 + 4 * 8
-        elif magic == 0x20B:
-            sec_dir_offset = e_lfanew + 24 + 112 + 4 * 8
-        else:
-            raise RuntimeError(f"Unsupported PE magic 0x{magic:x} in SFX PE stub.")
-        if sec_dir_offset + 8 > len(pe_part):
-            raise RuntimeError("Invalid security directory offset in SFX PE stub.")
-        struct.pack_into("<II", pe_part, sec_dir_offset, 0, 0)
-        clean_pe = bytes(pe_part)
+    pe_full = pefile.PE(data=head[:pe_end], fast_load=True)
+    try:
+        sec_idx = pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_SECURITY"]
+        pe_full.OPTIONAL_HEADER.DATA_DIRECTORY[sec_idx].VirtualAddress = 0
+        pe_full.OPTIONAL_HEADER.DATA_DIRECTORY[sec_idx].Size = 0
+        clean_pe = pe_full.write()
+    finally:
+        pe_full.close()
 
     config_part = head[pe_end:idx_7z]
+    if setup_args:
+        config_part = _inject_sfx_setup_args(config_part, setup_args)
     print(f"[*] Dynamic SFX stub: PE={pe_end} bytes, Config={len(config_part)} bytes")
     return clean_pe + config_part
 
 
-def audit_nvidia_package(orig_exe, seven_zip, repo_dir, work_dir):
+def _collect_copyinf_targets(inf_text):
+    """Return lowercase CopyINF targets referenced in an INF file."""
+    targets = set()
+    for logical, _ in iter_logical_lines(inf_text.splitlines()):
+        m = re.match(r"^\s*CopyINF\s*=\s*(.+)$", logical, re.IGNORECASE)
+        if m:
+            for raw_inf in m.group(1).split(","):
+                t = raw_inf.strip().strip('"').lower()
+                if t:
+                    targets.add(t)
+    return targets
+
+
+def _find_official_installer(repo_dir):
+    """Auto-locate an official NVIDIA installer executable in repo_dir or cwd (selecting newest version)."""
+    candidates = []
+    seen_paths = set()
+    for d in (repo_dir, os.getcwd()):
+        if not os.path.exists(d):
+            continue
+        for f in sorted(os.listdir(d)):
+            low = f.lower()
+            if not low.endswith(".exe"):
+                continue
+            if "frankendriver" in low or "install_helper" in low:
+                continue
+            if not any(tok in low for tok in ("desktop-win10-win11", "desktop-win", "whql", "dch")):
+                continue
+            full_p = os.path.abspath(os.path.join(d, f))
+            if full_p.lower() not in seen_paths and os.path.isfile(full_p):
+                seen_paths.add(full_p.lower())
+                m_ver = re.search(r"(\d{3,4})\.(\d{2})", f)
+                ver_key = (int(m_ver.group(1)), int(m_ver.group(2))) if m_ver else (0, 0)
+                candidates.append((ver_key, full_p))
+
+    if len(candidates) == 1:
+        return candidates[0][1]
+    if len(candidates) > 1:
+        candidates.sort(key=lambda item: item[0], reverse=True)
+        if candidates[0][0] == candidates[1][0]:
+            names = ", ".join(os.path.basename(p) for _, p in candidates[:3])
+            sys.exit(f"[-] Error: Multiple NVIDIA installers match the same version ({names}); pass --nvidia-exe explicitly.")
+        print(f"[*] Multiple NVIDIA installers found; selected newest: {os.path.basename(candidates[0][1])}")
+        return candidates[0][1]
+    return None
+
+
+def audit_nvidia_package(
+    orig_exe,
+    seven_zip,
+    repo_dir,
+    work_dir,
+    slim=True,
+    keep_oem_infs=False,
+    keep_wsl=False,
+    keep_telemetry=False,
+    nvcpl_source=None,
+    strict_profiles=False,
+):
     """Fast pre-flight contract audit of an official NVIDIA installer without repacking or signing."""
     print("=" * 75)
     print(" OpenFrankenDriver - Pre-Flight NVIDIA Package Audit (--audit)")
     print("=" * 75)
     print(f"[*] Target Installer: {orig_exe}")
+    print(f"[*] Mode: {'SLIM' if slim else 'FULL'}, keep_oem_infs={keep_oem_infs}, keep_wsl={keep_wsl}, keep_telemetry={keep_telemetry}")
 
     warnings = []
     errors = []
 
-    # 1. SFX stub check
+    # 1. SFX stub & local helper check
     try:
         extract_clean_sfx_stub(orig_exe)
     except Exception as exc:
         errors.append(f"SFX stub check failed: {exc}")
+
+    prebuilt_helper = os.path.join(repo_dir, "src", "install_helper.exe")
+    if os.path.isfile(prebuilt_helper):
+        try:
+            _assert_x64_pe(prebuilt_helper)
+        except Exception as exc:
+            errors.append(f"Prebuilt src/install_helper.exe check failed: {exc}")
+    else:
+        warnings.append("Prebuilt src/install_helper.exe not found (build will compile via src/build_helper.bat).")
 
     # 2. Inventory via 7z l
     listing = subprocess.check_output([seven_zip, "l", orig_exe], text=True, errors="ignore")
     total_files = 0
     total_bytes = 0
     oem_infs = []
+    root_oem_inf_names = set()
+    sibling_inf_names = set()
     wsl_files = []
     unknown_compressed = []
     nvcpl_entries = []
     dd_all_names = set()
-    ext_map = {".dl_": ".dll", ".ex_": ".exe", ".sy_": ".sys"}
+    all_archive_files = set()
 
     for line in listing.splitlines():
         m = re.match(r"^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+([.A-Z]+)\s+(\d+)\s+(?:\d+\s+)?(.+)$", line)
@@ -1087,29 +1534,39 @@ def audit_nvidia_package(orig_exe, seven_zip, repo_dir, work_dir):
         total_files += 1
         total_bytes += sz
         low = norm.lower()
+        all_archive_files.add(low)
         if low.startswith("display.driver\\"):
             fname = norm.split("\\")[-1]
             fname_low = fname.lower()
-            dd_all_names.add(fname_low)
-            stem, suf = os.path.splitext(fname_low)
-            if suf in ext_map:
-                dd_all_names.add(stem + ext_map[suf])
-            if fname_low.endswith(".inf") and fname_low != "nv_dispi.inf" and "\\" not in norm[len("display.driver\\"):]:
+            is_root_oem_inf = fname_low.endswith(".inf") and fname_low != "nv_dispi.inf" and "\\" not in norm[len("display.driver\\"):]
+            if is_root_oem_inf:
                 oem_infs.append(fname)
+                root_oem_inf_names.add(fname_low)
             if is_wsl_filename(fname):
                 wsl_files.append((fname, sz))
-            if re.search(r"\.[a-z0-9]{2}_$", fname_low) and os.path.splitext(fname_low)[1] not in (".dl_", ".ex_", ".sy_"):
-                unknown_compressed.append(norm)
-            if low.startswith("display.driver\\nvcpl\\"):
+                if keep_wsl:
+                    _add_compressed_aliases(dd_all_names, fname_low)
+            elif low.startswith("display.driver\\nvcpl\\"):
                 nvcpl_entries.append(fname)
+            elif not is_root_oem_inf:
+                _add_compressed_aliases(dd_all_names, fname_low)
+            if (
+                not low.startswith("display.driver\\nvcpl\\")
+                and (keep_wsl or not is_wsl_filename(fname))
+                and re.search(r"\.[a-z0-9]{2}_$", fname_low)
+                and os.path.splitext(fname_low)[1] not in COMPRESSED_EXT_MAP
+            ):
+                unknown_compressed.append(norm)
+        elif low.endswith(".inf") and "\\" in low:
+            sibling_inf_names.add(low.split("\\")[-1])
 
     print(f"[*] Archive: {total_files} files, {total_bytes / (1024 * 1024):.1f} MB unpacked")
-    print(f"[*] Display.Driver OEM INFs to strip: {len(oem_infs)} (keeping nv_dispi.inf)")
-    print(f"[*] Display.Driver WSL2 binaries to strip: {len(wsl_files)} ({sum(s for _, s in wsl_files) / (1024 * 1024):.1f} MB)")
+    print(f"[*] Display.Driver OEM INFs: {len(oem_infs)} ({'kept' if keep_oem_infs else 'to strip'})")
+    print(f"[*] Display.Driver WSL2 binaries: {len(wsl_files)} ({sum(s for _, s in wsl_files) / (1024 * 1024):.1f} MB, {'kept' if keep_wsl else 'to strip'})")
     if unknown_compressed:
-        warnings.append(f"Unknown compressed extensions in Display.Driver (not .dl_/.ex_/.sy_): {unknown_compressed}")
+        errors.append(f"Unsupported compressed extensions in Display.Driver (not .dl_/.ex_/.sy_): {unknown_compressed}")
 
-    # 3. Selective extraction of manifests, INF, and NVCPL
+    # 3. Selective extraction of manifests, INF, NVCPL, nvxdapix, and NVI2
     audit_dir = os.path.join(work_dir, "audit_temp")
     if os.path.exists(audit_dir):
         shutil.rmtree(audit_dir)
@@ -1119,90 +1576,166 @@ def audit_nvidia_package(orig_exe, seven_zip, repo_dir, work_dir):
             [
                 seven_zip, "x", orig_exe, f"-o{audit_dir}",
                 "setup.cfg", "Display.Driver\\DisplayDriver.nvi",
-                "Display.Driver\\nv_dispi.inf", "Display.Driver\\NVCPL\\*", "-y",
+                "Display.Driver\\nv_dispi.inf", "Display.Driver\\NVCPL\\*",
+                "Display.Driver\\nvxdapix*", "NVI2\\*", "-y",
             ],
             check=True, stdout=subprocess.DEVNULL,
         )
 
-        # 3a. setup.cfg audit
+        # 3a. Pre-patch inspection of setup.cfg & DisplayDriver.nvi
         cfg_path = os.path.join(audit_dir, "setup.cfg")
         cfg_root = _read_xml(cfg_path)
         pkg_ver = cfg_root.attrib.get("version", "<unknown>")
         print(f"[*] setup.cfg version: {pkg_ver}")
-        subpkgs = cfg_root.findall("./install/sub-package")
-        sp_names = {sp.attrib.get("name", "") for sp in subpkgs}
-        new_subpkgs = sorted(n for n in sp_names if n and n not in KNOWN_SETUP_SUBPACKAGES)
-        new_nvapp = [
-            sp.attrib.get("name", "")
-            for sp in subpkgs
-            if _is_nvapp_subpackage(sp) and sp.attrib.get("name", "") not in SLIM_SUBPACKAGES
-        ]
-        if new_nvapp:
-            print(f"[+] Auto-detected new IsNvAppComponent bloat subpackages: {new_nvapp}")
-        unknown_non_nvapp = [n for n in new_subpkgs if n not in new_nvapp]
-        if unknown_non_nvapp:
-            warnings.append(f"New unknown <sub-package> entries in setup.cfg: {unknown_non_nvapp}")
+        subpkgs_raw = [sp.attrib.get("name", "") for sp in cfg_root.findall("./install/sub-package") if sp.attrib.get("name")]
         has_pres = any(
             el.attrib.get("name", "").lower().endswith("presentations.cfg")
             for el in cfg_root.findall(".//include")
         )
         print(f"[*] setup.cfg presentations.cfg include present: {has_pres}")
 
-        # 3b. DisplayDriver.nvi audit
         dd_nvi_path = os.path.join(audit_dir, "Display.Driver", "DisplayDriver.nvi")
-        dd_root = _read_xml(dd_nvi_path)
-        dd_phases = {
+        dd_root_raw = _read_xml(dd_nvi_path)
+        dd_phases_raw = sorted({
             el.attrib["phase"]
-            for el in dd_root.findall(".//phases//*")
+            for el in dd_root_raw.findall(".//phases//*")
             if el.tag.lower() in ("exe", "custom") and "phase" in el.attrib
-        }
-        for expected in ("removeCPLInstallData", "cplAppxPackageInstall", "NGXUpdater"):
-            if expected not in dd_phases:
-                warnings.append(f"Expected DisplayDriver.nvi phase missing: {expected}")
-        new_dd_phases = sorted(p for p in dd_phases if p not in KNOWN_DD_PHASES)
-        if new_dd_phases:
-            warnings.append(f"New unknown <exe>/<custom> phases in DisplayDriver.nvi: {new_dd_phases}")
+        })
+        if nvcpl_entries and not nvcpl_source and "cplAppxPackageInstall" not in dd_phases_raw:
+            errors.append(
+                f"Display.Driver\\NVCPL is present, but expected phase 'cplAppxPackageInstall' is missing "
+                f"(possible NVIDIA rename; DisplayDriver.nvi phases: {dd_phases_raw})"
+            )
+        missing_expected = [exp for exp in ("removeCPLInstallData", "NGXUpdater") if exp not in dd_phases_raw]
+        if missing_expected:
+            warnings.append(
+                f"Expected DisplayDriver.nvi phase(s) missing: {missing_expected} (actual <exe>/<custom> phases: {dd_phases_raw})"
+            )
 
-        # 3c. nv_dispi.inf & devices.json audit
-        inf_path = os.path.join(audit_dir, "Display.Driver", "nv_dispi.inf")
-        inf_text, inf_enc = read_inf_text(inf_path)
-        print(f"[*] nv_dispi.inf encoding: {inf_enc}")
-        sections = _parse_inf_sections(inf_text.splitlines())
-        tables = _discover_model_tables(sections)
-        print(f"[*] [Manufacturer] amd64 model tables ({len(tables)}): {tables}")
+        # 3b. Check nvxdapix.dll for NVCPL deletion/suppression registry strings
+        audit_dd = os.path.join(audit_dir, "Display.Driver")
+        nvx_matches = [f for f in os.listdir(audit_dd) if f.lower().startswith("nvxdapix")]
+        if not nvx_matches:
+            warnings.append("nvxdapix binary not found in Display.Driver during --audit.")
+        else:
+            nvx_path = os.path.join(audit_dd, nvx_matches[0])
+            nvx_read = nvx_path
+            if nvx_matches[0].lower().endswith(".dl_"):
+                nvx_read = os.path.join(audit_dd, "_nvxdapix_expanded.dll")
+                subprocess.run(["expand", nvx_path, nvx_read], check=True, stdout=subprocess.DEVNULL)
+            with open(nvx_read, "rb") as nf:
+                nvx_bytes = nf.read()
+            for marker in ("RemoveControlPanelClient", "EnableNvcplUIOnDCH"):
+                if marker.encode("ascii") not in nvx_bytes and marker.encode("utf-16-le") not in nvx_bytes:
+                    errors.append(f"nvxdapix missing expected marker string '{marker}' — Control Panel protection may need update!")
+            print(f"[*] {nvx_matches[0]} NVCPL control-flag markers: OK")
 
-        db_path = os.path.join(repo_dir, "data", "devices.json")
-        profiles, devices = _load_device_db(db_path)
-        used_secs = set()
-        stock_dupes = set()
-        for tbl in tables:
-            hwid_to_sec, existing_hwids = _parse_table_hwids(sections[tbl])
-            try:
-                resolved = _resolve_profiles(hwid_to_sec, profiles, tbl)
-                used_secs.update(resolved.values())
-                for dev in devices:
-                    if dev["hwid"] in existing_hwids:
-                        stock_dupes.add(dev["hwid"])
-            except Exception as exc:
-                errors.append(str(exc))
+        # 3c. Dry-run real INF & XML transformations on audit_dir (parity with production build)
+        inf_path = os.path.join(audit_dd, "nv_dispi.inf")
+        raw_inf_text, raw_inf_enc = read_inf_text(inf_path)
+        print(f"[*] nv_dispi.inf encoding: {raw_inf_enc}")
+        add_comp_names = []
+        for logical, _ in iter_logical_lines(raw_inf_text.splitlines()):
+            m_comp = re.match(r"^AddComponent\s*=\s*([^,;]+)", logical, re.I)
+            if m_comp:
+                add_comp_names.append(m_comp.group(1).strip())
+        if add_comp_names:
+            uniq_comps = sorted(set(add_comp_names))
+            warnings.append(
+                f"nv_dispi.inf contains AddComponent directive(s) {uniq_comps}; verify whether Store NVCPL SWC is referenced."
+            )
+        strip_ppc_and_nvpcf = slim and not keep_oem_infs
+        try:
+            inj_stats = inject(
+                inf_path,
+                db_path=os.path.join(repo_dir, "data", "devices.json"),
+                strip_copyinf=("nvpcf.inf", "nvppc.inf") if strip_ppc_and_nvpcf else (),
+                strip_wsl=not keep_wsl,
+                strict_profiles=strict_profiles,
+            )
+            skipped_cnt = sum(len(v) for v in inj_stats["skipped_unresolved"].values())
+            print(
+                f"[*] devices.json coverage ({inj_stats['total_devices']} total): "
+                f"direct={inj_stats['injected_direct']}, fallback={inj_stats['injected_fallback']}, "
+                f"stock={inj_stats['skipped_stock']}, skipped={skipped_cnt}"
+            )
+            if inj_stats["skipped_unresolved"]:
+                for tbl, items in inj_stats["skipped_unresolved"].items():
+                    warnings.append(f"Unresolved devices.json entries in [{tbl}] ({len(items)}): {items}")
+            if not inj_stats["startup_patched_secs"]:
+                warnings.append("nv_dispi.inf has no Parameters\\Global\\Startup\\ section patched (nvxdapix INF layout may have changed).")
 
-        if stock_dupes:
-            warnings.append(f"devices.json HWIDs already present in stock nv_dispi.inf ({len(stock_dupes)}): {sorted(stock_dupes)[:5]}")
-        if used_secs and not errors:
-            try:
-                rm_secs = _collect_rm_addreg_sections(used_secs, sections)
-                print(f"[*] Resolved RM1457588 AddReg targets: {sorted(rm_secs)}")
-            except Exception as exc:
-                errors.append(f"AddReg discovery failed: {exc}")
+            patched_inf_text, _ = read_inf_text(inf_path)
+            copyinf_targets = _collect_copyinf_targets(patched_inf_text)
+            audit_known_files = set(dd_all_names)
+            audit_known_files |= root_oem_inf_names if keep_oem_infs else (root_oem_inf_names & copyinf_targets)
+            if not slim or keep_oem_infs:
+                audit_known_files |= sibling_inf_names & copyinf_targets
+            _verify_inf_consistency(
+                audit_dd,
+                patched_inf_text,
+                slim=slim,
+                keep_oem_infs=keep_oem_infs,
+                keep_wsl=keep_wsl,
+                known_driver_files=audit_known_files,
+            )
 
-        # 3d. NVCPL extraction & PE imports dry-run
+            removed_subpkgs = _apply_and_verify_manifests(audit_dir, keep_telemetry=keep_telemetry, slim=slim, keep_oem_infs=keep_oem_infs)
+            dd_patched_root = _read_xml(dd_nvi_path)
+            suspicious_phases = _find_suspicious_nvi_phases(dd_patched_root, keep_telemetry=keep_telemetry)
+            if suspicious_phases:
+                errors.append(f"Unhandled DisplayDriver.nvi Store/NGX phase(s) detected: {suspicious_phases}")
+
+            patched_cfg_root = _read_xml(cfg_path)
+            kept_subpkgs = [sp.attrib.get("name", "") for sp in patched_cfg_root.findall("./install/sub-package") if sp.attrib.get("name")]
+            print(f"[*] setup.cfg sub-packages kept: {kept_subpkgs}")
+            if slim:
+                stripped_list = sorted(set(subpkgs_raw) - set(kept_subpkgs))
+                print(f"[*] setup.cfg sub-packages stripped ({len(stripped_list)}): {stripped_list}")
+
+            sim_files = set(all_archive_files)
+            if slim:
+                exact_keep, pattern_keep = _collect_nvapp_keep_rules(audit_dir)
+                non_nvi_skip = {
+                    p.lower() for p in SLIM_NON_NVI_PATHS
+                    if not (keep_oem_infs and p.lower() in ("ppc", "nvpcf"))
+                }
+                pres_skip = {"nvi2\\presentations.cfg", "nvi2\\presentations.dll", "nvi2\\progress.htm"}
+                sim_files = {
+                    rel for rel in sim_files
+                    if rel not in pres_skip
+                    and rel.split("\\", 1)[0] not in non_nvi_skip
+                    and (
+                        not rel.startswith("nvapp\\")
+                        or (rel[6:].split("\\", 1)[0] in exact_keep)
+                        or any(fnmatch.fnmatch(rel[6:].split("\\", 1)[0], pat) for pat in pattern_keep)
+                    )
+                }
+            _verify_setup_cfg_manifests(patched_cfg_root, audit_dir, available_files=sim_files)
+        except Exception as exc:
+            errors.append(str(exc))
+
+        # 3d. NVCPL extraction, template/version validation & PE imports dry-run
         nvcpl_out = os.path.join(audit_dir, "_nvcpl_check")
         os.makedirs(nvcpl_out, exist_ok=True)
         try:
-            cpl_files = ["nvcplui.exe", "nvcpluir.dll", "nvImage.dll", "NvGpuUtilization.exe", "EULA.txt"]
-            cpl_ver = _extract_nvcpl_payload(os.path.join(audit_dir, "Display.Driver", "NVCPL"), nvcpl_out, cpl_files)
-            print(f"[*] Display.NVCPL package version: {cpl_ver or '<unspecified>'} (source files: {nvcpl_entries})")
-            _verify_nvcpl_pe_imports(nvcpl_out, os.path.join(audit_dir, "Display.Driver"), known_driver_files=dd_all_names)
+            driver_ver = _resolve_driver_version(orig_exe, audit_dir)
+            cpl_ver = _extract_nvcpl_payload(
+                os.path.join(audit_dd, "NVCPL"),
+                nvcpl_out,
+                NVCPL_REQUIRED_FILES,
+                custom_source=nvcpl_source,
+            )
+            nvcpl_tpl = _read_xml(os.path.join(repo_dir, "src", "NVCPL.nvi"))
+            _verify_nvi_arg_quotes(nvcpl_tpl, "src/NVCPL.nvi")
+            tpl_ver = next((s.attrib.get("value") for s in nvcpl_tpl.findall("./strings/string") if s.attrib.get("name") == "version"), None)
+            effective_ver = _compute_nvcpl_nvi_version(cpl_ver or tpl_ver, driver_ver)
+            cert_ver = _compute_cert_nvi_version(driver_ver)
+            fd_tpl = _read_xml(os.path.join(repo_dir, "src", "FrankenDriver.nvi"))
+            _verify_nvi_arg_quotes(fd_tpl, "src/FrankenDriver.nvi")
+            print(f"[*] Display.NVCPL version: {cpl_ver or tpl_ver} -> NVI {effective_ver}; FrankenDriverCert: {cert_ver} (source files: {nvcpl_entries})")
+            patched_cfg_root = _read_xml(cfg_path)
+            _verify_nvcpl_pe_imports(nvcpl_out, allow_msvcrt=_has_msvcrt_subpackage(patched_cfg_root))
             print("[*] Display.NVCPL PE import check: OK")
         except Exception as exc:
             errors.append(f"Display.NVCPL audit failed: {exc}")
@@ -1226,16 +1759,21 @@ def main():
     parser.add_argument("--output", help="Path for the generated OpenFrankenDriver installer executable")
     parser.add_argument("--work-dir", help="Temporary working directory for build artifacts")
     parser.add_argument("--pfx", help="Path to code signing .pfx file")
+    parser.add_argument("--cer", help="Path to public .cer certificate matching --pfx (auto-detected if omitted)")
     parser.add_argument("--pfx-pass", default="1234", help="Password for the .pfx certificate (default: 1234)")
     parser.add_argument("--seven-zip", help="Path to 7z.exe")
     parser.add_argument("--signtool", help="Path to signtool.exe")
     parser.add_argument("--makecat", help="Path to makecat.exe")
+    parser.add_argument("--nvcpl-source", help="Fallback Win32 NVCPL directory or .appx/.msix/.bundle path")
     parser.add_argument("--keep-telemetry", action="store_true", help="Keep NVIDIA nvtopps telemetry plugin and NGXUpdater enabled")
-    parser.add_argument("--slim", action="store_true", help="Legacy alias (slim mode is now enabled by default)")
     parser.add_argument("--full", action="store_true", help="Include NVIDIA App / Overlay / ShadowPlay / FrameViewSDK / presentations")
-    parser.add_argument("--keep-oem-infs", action="store_true", help="Keep all 42 OEM/laptop .inf files instead of nv_dispi.inf only")
-    parser.add_argument("--keep-wsl", action="store_true", help="Keep ~610 MB of WSL2/Linux .so and ELF binaries in Display.Driver")
-    parser.add_argument("--allow-prebuilt-helper", action="store_true", help="Allow fallback to prebuilt src/install_helper.exe if local compilation fails")
+    parser.add_argument("--keep-oem-infs", action="store_true", help="Keep OEM/laptop .inf files instead of nv_dispi.inf only")
+    parser.add_argument("--keep-wsl", action="store_true", help="Keep WSL2/Linux .so and ELF binaries in Display.Driver")
+    parser.add_argument("--rebuild-helper", action="store_true", help="Force recompiling src/install_helper.c via src/build_helper.bat")
+    parser.add_argument("--fast", action="store_true", help="Fast 7z packing (-mx=1 -ms=on) for quick local VM/VHD test builds")
+    parser.add_argument("--install-log", nargs="?", const=r"C:\OpenFrankenDriver_Log", default=r"C:\OpenFrankenDriver_Log", help="Directory for setup.exe -log:<dir> -loglevel:6 in SFX stub (default: C:\\OpenFrankenDriver_Log)")
+    parser.add_argument("--no-install-log", action="store_true", help="Disable automatic -log:<dir> -loglevel:6 diagnostic logging in SFX stub")
+    parser.add_argument("--strict-profiles", action="store_true", help="Fail if any profile in data/devices.json cannot be resolved in nv_dispi.inf")
     parser.add_argument("--audit", action="store_true", help="Fast pre-flight audit of an NVIDIA installer without repacking or signing")
     args = parser.parse_args()
 
@@ -1245,6 +1783,8 @@ def main():
     if keep_oem_infs and not keep_wsl:
         print("[*] --keep-oem-infs enabled: keeping WSL2 files so unmodified OEM INFs stay valid.")
         keep_wsl = True
+    if keep_oem_infs and slim:
+        print("[!] Note: --keep-oem-infs in slim profile preserves PPC/NVPCF and WSL2 so unmodified OEM INFs stay valid (OEM INFs are not patched with RM1457588).")
 
     repo_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -1252,18 +1792,7 @@ def main():
     if not seven_zip:
         sys.exit("[-] Error: 7z.exe not found. Please install 7-Zip or pass --seven-zip.")
 
-    orig_exe = args.nvidia_exe
-    if not orig_exe:
-        for d in [repo_dir, os.path.dirname(repo_dir), os.getcwd()]:
-            if not os.path.exists(d):
-                continue
-            for f in os.listdir(d):
-                if (f.startswith("ORIGINAL_") or "desktop-win10-win11" in f.lower()) and f.lower().endswith(".exe") and "frankendriver" not in f.lower():
-                    orig_exe = os.path.join(d, f)
-                    break
-            if orig_exe:
-                break
-
+    orig_exe = args.nvidia_exe or _find_official_installer(repo_dir)
     if not orig_exe or not os.path.isfile(orig_exe):
         sys.exit("[-] Error: Official NVIDIA installer .exe not found. Pass --nvidia-exe.")
 
@@ -1271,22 +1800,28 @@ def main():
     os.makedirs(work_dir, exist_ok=True)
 
     if args.audit:
-        audit_nvidia_package(orig_exe, seven_zip, repo_dir, work_dir)
+        audit_nvidia_package(
+            orig_exe,
+            seven_zip,
+            repo_dir,
+            work_dir,
+            slim=slim,
+            keep_oem_infs=keep_oem_infs,
+            keep_wsl=keep_wsl,
+            keep_telemetry=args.keep_telemetry,
+            nvcpl_source=args.nvcpl_source,
+            strict_profiles=args.strict_profiles,
+        )
         return
 
-    signtool = args.signtool or find_tool("signtool.exe", [
-        r"C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool.exe",
-        r"C:\Program Files (x86)\Windows Kits\10\bin\10.0.22621.0\x64\signtool.exe",
-        r"C:\Program Files (x86)\Windows Kits\10\bin\10.0.19041.0\x64\signtool.exe",
-    ])
+    if pefile is None:
+        sys.exit("[-] Error: pefile Python package is required (`pip install pefile`).")
+
+    signtool = args.signtool or find_sdk_tool("signtool.exe")
     if not signtool:
         sys.exit("[-] Error: signtool.exe not found. Install Windows SDK or pass --signtool.")
 
-    makecat = args.makecat or find_tool("makecat.exe", [
-        r"C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\makecat.exe",
-        r"C:\Program Files (x86)\Windows Kits\10\bin\10.0.22621.0\x64\makecat.exe",
-        r"C:\Program Files (x86)\Windows Kits\10\bin\10.0.19041.0\x64\makecat.exe",
-    ])
+    makecat = args.makecat or find_sdk_tool("makecat.exe")
     if not makecat:
         sys.exit("[-] Error: makecat.exe not found. Install Windows SDK or pass --makecat.")
 
@@ -1296,9 +1831,10 @@ def main():
     print(f"[*] Original NVIDIA Installer: {orig_exe}")
     print(f"[*] Profile: {'FULL (with NVIDIA App)' if args.full else 'SLIM (default, NVIDIA App/Telemetry stripped)'}")
     print(f"[*] INF Scope: {'All OEM INFs (--keep-oem-infs)' if keep_oem_infs else 'Desktop/Mutant only (nv_dispi.inf)'}")
-    print(f"[*] WSL2 Binaries: {'Kept (--keep-wsl)' if keep_wsl else 'Stripped (~610 MB saved)'}")
+    print(f"[*] WSL2 Binaries: {'Kept (--keep-wsl)' if keep_wsl else 'Stripped'}")
 
     pfx_path, cer_path = resolve_signing_certs(args, repo_dir)
+    verify_cer_in_root_store(cer_path)
 
     unpack_dir = os.path.join(work_dir, "driver_unpacked")
 
@@ -1308,21 +1844,30 @@ def main():
     os.makedirs(unpack_dir, exist_ok=True)
     subprocess.run([seven_zip, "x", orig_exe, f"-o{unpack_dir}", "-y"], check=True)
 
-    print("\n[2/8] Patching nv_dispi.inf and trimming Display.Driver manifests...")
+    print("\n[2/8] Patching nv_dispi.inf and trimming Display.Driver bloat...")
     target_inf = os.path.join(unpack_dir, "Display.Driver", "nv_dispi.inf")
-    inject_script = os.path.join(repo_dir, "scripts", "inject.py")
-    inject_cmd = [sys.executable, inject_script, target_inf]
-    if slim:
-        inject_cmd.append("--strip-ppc")
-    else:
-        inject_cmd.append("--keep-nvpcf")
-    if not keep_wsl:
-        inject_cmd.append("--strip-wsl")
-    subprocess.run(inject_cmd, check=True)
-    strip_display_driver_bloat(unpack_dir, keep_oem_infs, keep_wsl)
-    patch_display_driver_nvi(unpack_dir, args.keep_telemetry)
+    strip_ppc_and_nvpcf = slim and not keep_oem_infs
+    inject(
+        target_inf,
+        strip_copyinf=("nvpcf.inf", "nvppc.inf") if strip_ppc_and_nvpcf else (),
+        strip_wsl=not keep_wsl,
+        strict_profiles=args.strict_profiles,
+    )
+    preserve_infs = _collect_copyinf_targets(read_inf_text(target_inf)[0])
+    strip_display_driver_bloat(unpack_dir, keep_oem_infs, keep_wsl, preserve_infs=preserve_infs)
 
-    print("\n[3/8] Integrating custom subpackages (FrankenDriverCert + Display.NVCPL)...")
+    print("\n[3/8] Updating DisplayDriver.nvi + setup.cfg...")
+    removed_subpkgs = _apply_and_verify_manifests(
+        unpack_dir,
+        keep_telemetry=args.keep_telemetry,
+        slim=slim,
+        keep_oem_infs=keep_oem_infs,
+    )
+    if slim:
+        apply_slim_trim(unpack_dir, removed_subpackages=removed_subpkgs, keep_oem_infs=keep_oem_infs)
+
+    print("\n[4/8] Integrating custom subpackages (FrankenDriverCert + Display.NVCPL)...")
+    ver_str = _resolve_driver_version(orig_exe, unpack_dir)
     integrate_custom_subpackages(
         unpack_dir,
         repo_dir,
@@ -1330,34 +1875,30 @@ def main():
         signtool=signtool,
         pfx_path=pfx_path,
         pfx_pass=args.pfx_pass,
-        allow_prebuilt=args.allow_prebuilt_helper,
+        driver_version=ver_str,
+        rebuild_helper=args.rebuild_helper,
+        nvcpl_source=args.nvcpl_source,
     )
 
-    print("\n[4/8] Generating and signing security catalog (nv_disp.cat)...")
+    print("\n[5/8] Generating and signing security catalog (nv_disp.cat)...")
     generate_security_catalog(unpack_dir, makecat, signtool, pfx_path, args.pfx_pass)
-
-    print("\n[5/8] Updating setup.cfg...")
-    if slim:
-        apply_slim_trim(unpack_dir)
-    update_setup_cfg(unpack_dir, slim, disable_presentations=not args.full)
 
     run_smoke_check(unpack_dir, signtool, args.keep_telemetry, slim=slim, keep_oem_infs=keep_oem_infs, keep_wsl=keep_wsl)
 
-    print("\n[7/8] Building monolithic self-extracting archive (-mx=4, d24)...")
-    clean_stub = extract_clean_sfx_stub(orig_exe)
+    pack_flags = ["-m0=LZMA2:d24", "-mf=off", "-mx=1", "-ms=on", "-mmt=16"] if args.fast else ["-m0=LZMA2:d24", "-mf=off", "-mx=4", "-ms=on", "-mmt=16"]
+    print(f"\n[7/8] Building monolithic self-extracting archive ({'-mx=1 -ms=on fast' if args.fast else '-mx=4 -ms=on, d24'})...")
+    setup_args = _resolve_sfx_setup_args(args.install_log, no_install_log=args.no_install_log)
+    if setup_args:
+        print(f"[*] Embedding setup.exe diagnostic logging in SFX: {setup_args}")
+    clean_stub = extract_clean_sfx_stub(orig_exe, setup_args=setup_args)
     archive_7z = os.path.join(work_dir, "payload.7z")
+    if os.path.exists(archive_7z):
+        os.remove(archive_7z)
     subprocess.run(
-        [seven_zip, "a", archive_7z, os.path.join(unpack_dir, "*"), "-m0=LZMA2:d24", "-mf=off", "-mx=4", "-ms=on", "-mmt=16"],
+        [seven_zip, "a", archive_7z, os.path.join(unpack_dir, "*"), *pack_flags],
         check=True,
     )
 
-    ver_match = re.search(r"(\d{3}\.\d{2})", os.path.basename(orig_exe))
-    if ver_match:
-        ver_str = ver_match.group(1)
-    else:
-        cfg_ver = _read_xml(os.path.join(unpack_dir, "setup.cfg")).attrib.get("version", "")
-        cfg_match = re.search(r"(\d{3}\.\d{2})", cfg_ver)
-        ver_str = cfg_match.group(1) if cfg_match else (cfg_ver or "custom")
     suffix = "_Full_WHQL.exe" if args.full else "_WHQL.exe"
     out_exe = args.output or os.path.join(repo_dir, f"OpenFrankenDriver_{ver_str}{suffix}")
 
@@ -1369,15 +1910,17 @@ def main():
                 f_out.write(chunk)
 
     print("\n[8/8] Signing and verifying final monolithic installer...")
-    subprocess.run(
-        [signtool, "sign", "/f", pfx_path, "/p", args.pfx_pass, "/fd", "SHA256", "/tr", TIMESTAMP_URL, "/td", "SHA256", temp_exe],
-        check=True,
-    )
+    sign_file(signtool, pfx_path, args.pfx_pass, temp_exe)
     subprocess.run([signtool, "verify", "/pa", temp_exe], check=True)
+    subprocess.run([seven_zip, "t", temp_exe], check=True, stdout=subprocess.DEVNULL)
 
-    if os.path.exists(out_exe):
-        os.remove(out_exe)
-    shutil.move(temp_exe, out_exe)
+    out_dir = os.path.dirname(os.path.abspath(out_exe))
+    os.makedirs(out_dir, exist_ok=True)
+    staged_out = os.path.join(out_dir, f".{os.path.basename(out_exe)}.tmp")
+    if os.path.exists(staged_out):
+        os.remove(staged_out)
+    shutil.move(temp_exe, staged_out)
+    os.replace(staged_out, out_exe)
     if os.path.exists(unpack_dir):
         shutil.rmtree(unpack_dir, ignore_errors=True)
     if os.path.exists(archive_7z):

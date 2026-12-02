@@ -9,16 +9,16 @@
 <br>
 
 **Открытый нативный драйвер NVIDIA (NVI2 Edition) для мобильно-десктопных видеокарт-мутантов**  
-*(RTX 4070m, RTX 4060m, RTX 3070m, RTX 3060m, RTX 2060m, GTX 1660m и ещё 64 конфигурации на чипах AD106/GA104/GA106/TU106)*
+*(RTX 50x0m / 40x0m / 30x0m / 20x0m / GTX 1660m и мобильные Quadro/RTX Ada/Blackwell из [`data/devices.json`](data/devices.json))*
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![NVIDIA Driver Version](https://img.shields.io/badge/NVIDIA-621.40%20WHQL-76B900?logo=nvidia)](https://www.nvidia.com)
+[![NVIDIA Driver](https://img.shields.io/badge/NVIDIA-DCH%20WHQL-76B900?logo=nvidia)](https://www.nvidia.com)
 [![Anti-Cheat Ready](https://img.shields.io/badge/Anti--Cheat-EAC%20%7C%20BattlEye%20%7C%20Vanguard%20%7C%20VAC-success)](docs/ARCHITECTURE.md)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011%20(64--bit)-0078D6?logo=windows)](docs/SUPPORTED_DEVICES.md)
 
 <br>
 
-<a href="https://github.com/lnp/openfrankendriver_v1/releases"><img src="assets/btn_download_ru.svg" alt="Скачать OpenFrankenDriver 621.40 v1 (GitHub Releases, ~818 МиБ)" height="48"></a>&nbsp;&nbsp;&nbsp;<a href="https://boosty.to/defrag"><img src="assets/btn_boosty.svg" alt="Поддержать проект на Boosty" height="48"></a>
+<a href="https://github.com/lnp/openfrankendriver_v1/releases"><img src="assets/btn_download_ru.svg" alt="Скачать релиз OpenFrankenDriver v1 (GitHub Releases)" height="48"></a>&nbsp;&nbsp;&nbsp;<a href="https://boosty.to/defrag"><img src="assets/btn_boosty.svg" alt="Поддержать проект на Boosty" height="48"></a>
 
 <br><br>
 
@@ -34,23 +34,23 @@
   <tbody>
     <tr>
       <td width="224" align="center" valign="middle">
-        <img src="assets/kpi_v1_install_ru.svg" width="212" alt="~1.5–2 мин, ~818 МиБ, 70 GPU">
+        <img src="assets/kpi_v1_install_ru.svg" width="212" alt="~1.5–2 мин, slim NVI2, только nv_dispi.inf">
       </td>
       <td valign="middle">
-        <img src="assets/tag_g1.svg" height="16" align="absmiddle" alt="01 /">&nbsp; 70 конфигураций карт-мутантов (<code>RM1457588=1</code>, Win 10/11)<br>
-        <img src="assets/tag_g2.svg" height="16" align="absmiddle" alt="02 /">&nbsp; Вырезано 42 OEM INF (&gt;50 МБ) и ~610 МБ WSL2 — быстрый старт NVI2<br>
+        <img src="assets/tag_g1.svg" height="16" align="absmiddle" alt="01 /">&nbsp; База карт-мутантов <code>data/devices.json</code> (<code>RM1457588=1</code>, Win 10/11)<br>
+        <img src="assets/tag_g2.svg" height="16" align="absmiddle" alt="02 /">&nbsp; Удалены все OEM INF (кроме <code>nv_dispi.inf</code>) и WSL2 — быстрый старт NVI2<br>
         <img src="assets/tag_g3.svg" height="16" align="absmiddle" alt="03 /">&nbsp; Без NvApp, CEF, NvTelemetry, _nvtopps (<code>DisableLoad=1</code>) и iframe<br>
         <img src="assets/tag_g4.svg" height="16" align="absmiddle" alt="04 /">&nbsp; Автономная Win32-панель <code>nvcplui.exe</code> без Store и интернета<br>
-        <img src="assets/tag_g5.svg" height="16" align="absmiddle" alt="05 /">&nbsp; Нетронутый <code>nvlddmkm.sys</code> (EAC/BattlEye/Vanguard/VAC), 15 тестов + <code>--audit</code>
+        <img src="assets/tag_g5.svg" height="16" align="absmiddle" alt="05 /">&nbsp; Нетронутый <code>nvlddmkm.sys</code> (EAC/BattlEye/Vanguard/VAC), тесты + <code>--audit</code>
       </td>
     </tr>
     <tr>
       <td width="224" align="center" valign="middle">
-        <img src="assets/kpi_stock_time_ru.svg" width="212" alt="~5 мин, ~988 МиБ, 43 .inf">
+        <img src="assets/kpi_stock_time_ru.svg" width="212" alt="~5 мин, OEM INF, WSL2 и CEF">
       </td>
       <td valign="middle">
         <img src="assets/tag_r1.svg" height="16" align="absmiddle" alt="01 /">&nbsp; Ошибка 43 на мобильно-десктопных картах (нет HWID и флага RM)<br>
-        <img src="assets/tag_r2.svg" height="16" align="absmiddle" alt="02 /">&nbsp; 1-поточный перебор 43 INF (&gt;50 МБ) + ~610 МБ лишних WSL2 <code>.so</code>/ELF<br>
+        <img src="assets/tag_r2.svg" height="16" align="absmiddle" alt="02 /">&nbsp; 1-поточный перебор десятков OEM INF (&gt;50 МБ) + сотни МБ WSL2 <code>.so</code>/ELF<br>
         <img src="assets/tag_r3.svg" height="16" align="absmiddle" alt="03 /">&nbsp; Тянет NVIDIA App (<code>libcef.dll</code>), <code>NvTelemetry</code>, <code>_nvtopps</code> и <code>NGXUpdater</code><br>
         <img src="assets/tag_r4.svg" height="16" align="absmiddle" alt="04 /">&nbsp; Прячет Панель управления за Microsoft Store AppX (<code>Dism.exe</code> — ломается на LTSC)
       </td>
@@ -58,23 +58,23 @@
   </tbody>
 </table>
 
-### Ключевые отличия от официального драйвера NVIDIA (`621.40 WHQL DCH`)
+### Ключевые отличия от официального драйвера NVIDIA (DCH WHQL)
 
 Ветка **OpenFrankenDriver v1** сохраняет штатный установщик NVIDIA (`setup.exe` + `NVI2.DLL` + `PackageLauncher.exe`) ради максимальной совместимости со штатным удалением и графом зависимостей (PhysX, HDAudio, VC++ Runtime), но точечно устраняет ключевые проблемы стокового пакета:
 
-- **Запуск видеокарт-мутантов без патча ядра:** в `Display.Driver\nv_dispi.inf` автоматически внедряются **70 конфигураций** из [`data/devices.json`](data/devices.json) с динамическим подбором донорских `SectionXXX` под Windows 10/11 (`17134` и `26200`) и аппаратным флагом `HKR,,RM1457588,%REG_DWORD%,1` — Error 43 снимается без изменения `nvlddmkm.sys`.
-- **Удаление 42 OEM INF и ~610 МБ WSL2-библиотек:** штатный `NVI2.DLL` до старта установки в один поток разбирает все **43 `.inf`-файла** (> 50 МБ, включая 14.8 МБ ноутбучный `nvlti.inf`), теряя 1.5–3 минуты ещё до прогресс-бара. По умолчанию v1 оставляет только `nv_dispi.inf` и вырезает 22 Linux/WSL2 `.so`/ELF-файла (609.6 МБ) с чисткой INF-секций и перепаковкой в `~818 МиБ` против `~988 МиБ` у стока (при необходимости возвращается флагами `--keep-oem-infs` и `--keep-wsl`).
-- **Очистка от `NVIDIA App`, телеметрии и сетевых задержек:** профиль по умолчанию (`slim`) вырезает `NvApp` (`libcef.dll`), `Overlay`, `ShadowPlay`, `FrameViewSdk`, `NvContainer`, `NvTelemetry`, `PPC`/`NVPCF`, отключает онлайн-опрос `presentations.cfg` (`gfwsl.geforce.com` `iframe`) и `NGXUpdater`, а также инъектирует `DisableLoad=1` для `_nvtopps`/`NvTopps` в `DisplayDriver.nvi` (защита SSD от фоновых записей).
-- **Автономная классическая Win32 Панель управления NVIDIA:** в стоковом пакете панель спрятана за Microsoft Store AppX (`Dism.exe` / PowerShell) и часто отсутствует на LTSC и облегчённых сборках Windows. В v1 Store-фазы (`removeCPLInstallData`, `cplAppxPackageInstall`, `removeUserInstalledNVCPLAppx`) вырезаны, а классическая панель (`nvcplui.exe`) извлекается напрямую в субпакет `Display.NVCPL` и разворачивается подписанным нативным C-помощником [`src/install_helper.c`](src/install_helper.c).
-- **Zero-Touch доверие сертификата и строгая проверка сборки:** субпакет [`src/FrankenDriver.nvi`](src/FrankenDriver.nvi) тихо регистрирует локальный сертификат в `Root` / `CA` / `TrustedPublisher` (без красных окон Windows Security и `testsigning`), а [`scripts/build.py`](scripts/build.py) перед упаковкой пересобирает и подписывает `nv_disp.cat` (`CatalogVersion=2`, SHA256 + RFC3161 DigiCert), проверяет PE-импорты `nvcplui.exe`, целостность `[SourceDisksFiles*]` и зависимости `.nvi` в `Smoke Check`.
+- **Запуск видеокарт-мутантов без патча ядра:** в `Display.Driver\nv_dispi.inf` автоматически внедряются конфигурации из [`data/devices.json`](data/devices.json) с динамическим подбором донорских `SectionXXX` во всех активных таблицах `[Manufacturer]` и аппаратным флагом `HKR,,RM1457588,%REG_DWORD%,1` — Error 43 снимается без изменения `nvlddmkm.sys`.
+- **Удаление OEM INF и WSL2-библиотек:** штатный `NVI2.DLL` до старта установки в один поток разбирает десятки `.inf`-файлов (> 50 МБ, включая тяжёлый ноутбучный `nvlti.inf`), теряя 1.5–3 минуты ещё до прогресс-бара. По умолчанию v1 оставляет только `nv_dispi.inf` и вырезает Linux/WSL2 `.so`/ELF-файлы (около 600 МБ) с чисткой INF-секций и компактной перепаковкой (при необходимости возвращается флагами `--keep-oem-infs` и `--keep-wsl`).
+- **Очистка от `NVIDIA App`, телеметрии и сетевых задержек:** профиль по умолчанию (`slim`) работает по белому списку (`Display.Driver`, `Display.NVCPL`, `FrankenDriverCert`, `PhysX`, `HDAudio`, `NVWMI`, `MSVCRT`), автоматически отрезая `NvApp` (`libcef.dll`), `ShadowPlay`, `FrameViewSdk`, `NvContainer`, `NvTelemetry`, `PPC`/`NVPCF` и любые будущие блоат-модули, при этом сохраняя файлы лицензии и согласий строго по ссылкам `<manifest>` из `setup.cfg`; также отключаются `presentations.cfg` (`gfwsl.geforce.com` `iframe`) и `NGXUpdater`, а для `_nvtopps`/`NvTopps` в `DisplayDriver.nvi` прописывается `DisableLoad=1` (защита SSD от фоновых записей).
+- **Автономная классическая Win32 Панель управления NVIDIA:** в стоковом пакете панель спрятана за Microsoft Store AppX (`Dism.exe` / PowerShell) и часто отсутствует на LTSC и облегчённых сборках Windows. В v1 Store-установка панели (`removeCPLInstallData`, `cplAppxPackageInstall`, `removeUserInstalledNVCPLAppx`) вырезана, остаточная Store-панель / `InstalledPfns` принудительно очищаются, защита `Parameters\Global\Startup\*` (`nvxdapix.dll`) закреплена в `nv_dispi.inf`, ключи `NVTweak` (`EnableNvcplUIOnDCH`) управляются декларативно в [`src/NVCPL.nvi`](src/NVCPL.nvi) (`RegisterNvTweak`), а сама `nvcplui.exe` и ярлыки разворачиваются подписанным [`src/install_helper.c`](src/install_helper.c) без затирания ключей драйвера при отдельном удалении панели.
+- **Zero-Touch доверие сертификата и строгая проверка сборки:** субпакет [`src/FrankenDriver.nvi`](src/FrankenDriver.nvi) тихо регистрирует локальный сертификат в `Root` / `TrustedPublisher` (без красных окон Windows Security и `testsigning`), а [`scripts/build.py`](scripts/build.py) перед упаковкой пересобирает и подписывает каталог безопасности по `CatalogFile=` (`nv_disp.cat`, `CatalogVersion=2`, SHA256 + RFC3161 DigiCert/Sectigo), проверяет PE-импорты `nvcplui.exe`, целостность `[SourceDisksFiles*]` и зависимости `.nvi` в `Smoke Check`.
 
 ---
 
 ## Быстрая установка
 
-1. **Скачайте установщик** со страницы [GitHub Releases](https://github.com/lnp/openfrankendriver_v1/releases) (`OpenFrankenDriver_621.40_WHQL.exe`, `~818 МиБ`).
+1. **Скачайте актуальный установщик** со страницы [GitHub Releases](https://github.com/lnp/openfrankendriver_v1/releases) (`OpenFrankenDriver_<ver>_WHQL.exe`).
 2. *(При упорной Ошибке 43 или переходе со старых/битых сборок)* Удалите предыдущий драйвер через **DDU (Display Driver Uninstaller)** в безопасном режиме Windows.
-3. Запустите `OpenFrankenDriver_621.40_WHQL.exe` *(при срабатывании Windows SmartScreen нажмите «Подробнее» → «Выполнить в любом случае» — пакет подписан локальным сертификатом проекта; отключать проверку подписи драйверов и включать `testsigning` не нужно)*.
+3. Запустите скачанный `OpenFrankenDriver_<ver>_WHQL.exe` *(при срабатывании Windows SmartScreen нажмите «Подробнее» → «Выполнить в любом случае» — пакет подписан локальным сертификатом проекта; отключать проверку подписи драйверов и включать `testsigning` не нужно)*.
 4. Пройдите мастер установки NVIDIA (сертификат доверия, графический драйвер и Win32 Панель управления ставятся автоматически).
 5. По завершении видеокарта определится без Ошибки 43, а классическая **Панель управления NVIDIA** появится в контекстном меню рабочего стола, на рабочем столе и в меню «Пуск». Удаление доступно штатно через **Параметры → Установленные приложения**.
 
@@ -99,24 +99,14 @@
    ```
 
    Скрипт автоматически:
-   - Распакует официальный драйвер и пропатчит `Display.Driver\nv_dispi.inf` через [`scripts/inject.py`](scripts/inject.py) (**70 конфигураций** из [`data/devices.json`](data/devices.json), `RM1457588=1`, удаление `nvpcf.inf`/`nvppc.inf` и WSL2-секций);
-   - По умолчанию оставит только `nv_dispi.inf` (убрав 42 OEM INF) и удалит ~610 МБ WSL2-бинарников (для сохранения используйте `--keep-oem-infs` / `--keep-wsl`);
-   - В режиме по умолчанию (`slim`, откат через `--full`) вырежет `NvApp` / `ShadowPlay` / `FrameViewSdk` / `NvTelemetry` / `NvContainer` / `PPC` / `NVPCF`, сохранив EULA и политики;
-   - Пропатчит `DisplayDriver.nvi` (удаление `removeCPLInstallData`, Store AppX / `Dism.exe` / PowerShell и `NGXUpdater`, добавление `_nvtopps` `DisableLoad=1`);
-   - Извлечёт Win32 `nvcplui.exe` в `Display.NVCPL`, скомпилирует и подпишет `install_helper.exe`, проверит PE-импорты, соберёт и подпишет `nv_disp.cat` (`makecat` + RFC3161 DigiCert);
+   - Распакует официальный драйвер и пропатчит `Display.Driver\nv_dispi.inf` через [`scripts/inject.py`](scripts/inject.py) (устройства из [`data/devices.json`](data/devices.json) с fallback-цепочкой профилей, `RM1457588=1` с резервной секцией `[OpenFrankenDriver_RM_AddReg]`, удаление `nvpcf.inf`/`nvppc.inf` и WSL2-секций);
+   - По умолчанию оставит только `nv_dispi.inf` (убрав сторонние OEM INF) и удалит WSL2-бинарники (для сохранения используйте `--keep-oem-infs` / `--keep-wsl`);
+   - В режиме по умолчанию (`slim`, откат через `--full`) оставит по белому списку только нужные компоненты (`Display.Driver`, `Display.NVCPL`, `FrankenDriverCert`, `PhysX`, `HDAudio`, `NVWMI`, `MSVCRT`) и файлы EULA/Consent по ссылкам из `setup.cfg`, вырезав весь лишний блоат;
+   - Пропатчит `DisplayDriver.nvi` (удаление `removeCPLInstallData`, `cplAppxPackageInstall` / `Dism.exe`, безусловная очистка конфликтующей Store NVCPL со снятием `!is*`-обёртки при сохранении `minRS1`, отключение `NGXUpdater`, добавление `_nvtopps` + `NvTopps` `DisableLoad=1`);
+   - Извлечёт Win32 `nvcplui.exe` в `Display.NVCPL` (при необходимости можно указать резервный источник через `--nvcpl-source`), добавит подписанный `install_helper.exe`, проверит PE-импорты, соберёт и подпишет каталог по `CatalogFile=` (`makecat` + RFC3161 DigiCert/Sectigo);
    - Проведёт **Smoke Check** (INF, `SourceDisksFiles*`, `NV_DISP.CAT`, `setup.cfg`, все `.nvi`-манифесты), приклеит динамически извлечённый 7zSD SFX-стаб `PackageLauncher.exe` к `payload.7z` и проверит финальный `.exe` через `signtool verify /pa`.
 
-   Подробнее обо всех флагах (`--full`, `--keep-oem-infs`, `--keep-wsl`, `--keep-telemetry`, `--pfx`, `--audit`) — в [HOW_TO_BUILD.md](docs/HOW_TO_BUILD.md).
-
-### Способ 2: Ручная модификация шаг за шагом
-
-> Для воспроизводимой сборки с валидацией рекомендуется [`scripts/build.py`](scripts/build.py). Ключевые этапы (подробности — в [HOW_TO_BUILD.md](docs/HOW_TO_BUILD.md)):
-
-1. Распакуйте официальный `.exe` через `7z x "драйвер.exe" -obuild_temp\driver_unpacked -y`.
-2. Запустите `python scripts/inject.py build_temp/driver_unpacked/Display.Driver/nv_dispi.inf --strip-ppc --strip-wsl`.
-3. Подготовьте субпакеты `FrankenDriver\` (`src/FrankenDriver.nvi` + `.cer`) и `Display.NVCPL\` (`src/NVCPL.nvi` + `install_helper.exe` + 5 файлов из `Display.Driver\NVCPL\*.appx`).
-4. Временно разверните `.dl_` / `.ex_` / `.sy_` через `expand`, соберите `nv_disp.cat` (`makecat -v nv_disp.cdf`) и подпишите каталог (`signtool sign ... /tr http://timestamp.digicert.com /td SHA256 nv_disp.cat`).
-5. Пропатчите `DisplayDriver.nvi` и `setup.cfg`, упакуйте `payload.7z` (`-m0=LZMA2:d24 -mf=off -mx=4 -ms=on -mmt=16`), склейте со стабом `PackageLauncher.exe` и подпишите итоговый `.exe`.
+   Подробнее обо всех флагах (`--full`, `--keep-oem-infs`, `--keep-wsl`, `--keep-telemetry`, `--nvcpl-source`, `--pfx`, `--cer`, `--audit`, `--fast`, `--install-log`, `--no-install-log`, `--rebuild-helper`) и пошаговой ручной сборке — в [HOW_TO_BUILD.md](docs/HOW_TO_BUILD.md).
 
 ---
 

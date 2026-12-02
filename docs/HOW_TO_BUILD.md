@@ -24,92 +24,46 @@
 
 ### Команда запуска:
 ```cmd
-python scripts/build.py --nvidia-exe "C:\Path\To\621.14-desktop-win10-win11-64bit-international-dch-whql.exe"
+python scripts/build.py --nvidia-exe "C:\Path\To\official-nvidia-dch-whql.exe"
 ```
+Если флаг `--nvidia-exe` не передан, скрипт автоматически выберет самый свежий официальный установщик NVIDIA в корне репозитория или текущем рабочем каталоге.
 
 ### Дополнительные флаги (при необходимости):
 - `--output "C:\Path\To\MyDriver.exe"` — путь и имя выходного готового `.exe`.
-- `--pfx "C:\Path\To\cert.pfx"` — путь к существующему сертификату подписи. Если флаг опущен и локальный ключ отсутствует, скрипт автоматически сгенерирует доверенный сертификат через `scripts/create_cert.ps1`.
+- `--work-dir "C:\Path\To\Temp"` — временный каталог для распаковки и промежуточных артефактов (по умолчанию `build_temp/` в корне репозитория).
+- `--pfx "C:\Path\To\cert.pfx"` — путь к существующему сертификату подписи (для кастомного `--pfx` его `.cer` должен быть предварительно установлен в хранилище `Root` сборочной машины для прохождения `signtool verify /pa`). Если флаг опущен и локальный ключ отсутствует, скрипт автоматически сгенерирует доверенный сертификат через `scripts/create_cert.ps1` (требуются права Администратора).
+- `--cer "C:\Path\To\cert.cer"` — путь к публичному сертификату `.cer` для субпакета `FrankenDriverCert` (если имя `.cer` не совпадает с `.pfx`).
 - `--pfx-pass "1234"` — пароль от PFX-сертификата (по умолчанию `1234`).
-- `--full` — собрать полный пакет с NVIDIA App / Overlay / ShadowPlay / FrameViewSDK / телеметрией и онлайн-презентациями (по умолчанию включён быстрый облегчённый профиль: оставляются `Display.Driver`, Win32-панель управления, `PhysX`, `HDAudio`, `MSVCRT` и файлы лицензии; `--slim` сохранён как алиас для обратной совместимости).
-- `--keep-oem-infs` — оставить все 42 ноутбучных/OEM `.inf` файла в `Display.Driver` (по умолчанию остаётся только `nv_dispi.inf` с десктопными картами и мутантами, что резко ускоряет старт установщика и устраняет коллизии OEM-секций).
-- `--keep-wsl` — оставить ~610 МБ Linux/WSL2-библиотек (`.so` и ELF-бинарники) в `Display.Driver` (по умолчанию вырезаются для ускорения распаковки и установки).
+- `--seven-zip`, `--signtool`, `--makecat` — явные пути к `7z.exe`, `signtool.exe` и `makecat.exe`, если они установлены в нестандартном месте.
+- `--full` — собрать полный пакет с NVIDIA App / Overlay / ShadowPlay / FrameViewSDK и онлайн-презентациями (по умолчанию включён быстрый облегчённый профиль по белому списку `SLIM_KEEP_PREFIXES`: оставляются `Display.Driver`, `Display.NVCPL`, `FrankenDriverCert`, `PhysX`, `HDAudio`, `NVWMI`, `MSVCRT` и файлы согласий по ссылкам `<manifest>` из `setup.cfg`, а весь прочий блоат вырезается автоматически; `_nvtopps` / `NGXUpdater` остаются отключёнными без `--keep-telemetry`).
+- `--keep-oem-infs` — оставить все сторонние OEM/ноутбучные `.inf` файлы в `Display.Driver` (включая `PPC`/`NVPCF` и `WSL2` для валидности непатченных OEM-секций; по умолчанию остаётся только `nv_dispi.inf` с десктопными картами и мутантами).
+- `--keep-wsl` — оставить Linux/WSL2-библиотеки (`.so` и ELF-бинарники) в `Display.Driver` (по умолчанию вырезаются для ускорения распаковки и установки).
 - `--keep-telemetry` — оставить фоновый плагин `_nvtopps` и сетевой `NGXUpdater` активными.
-- `--audit` — быстрый pre-flight аудит нового установщика NVIDIA (без перепаковки `.7z` и подписи): проверяет `setup.cfg`, новые фазы в `DisplayDriver.nvi`, таблицы `[Manufacturer]` в `nv_dispi.inf`, пул доноров `data/devices.json`, `NVCPL` и PE-импорты.
-- `--allow-prebuilt-helper` — разрешить использование предсобранного `src/install_helper.exe` при ошибке локальной компиляции.
+- `--nvcpl-source "C:\Path\To\NVCPL_or_appx"` — резервный источник классической Win32-панели (`nvcplui.exe`, `nvcpluir.dll`, `nvImage.dll`, `EULA.txt`), если в новом пакете NVIDIA штатный AppX изменится.
+- `--strict-profiles` — падать с ошибкой, если любой донорский профиль из `data/devices.json` отсутствует в `nv_dispi.inf` (по умолчанию используется мягкий пропуск устаревших профилей после проверки fallback-цепочки).
+- `--audit` — быстрый pre-flight аудит нового установщика NVIDIA (без перепаковки `.7z` и подписи) с учётом переданных флагов (`--full`, `--keep-*`, `--nvcpl-source`, `--strict-profiles`): проверяет `setup.cfg` (включая проверку `<manifest><file>` поверх `7z l` и список `kept`/`stripped` подпакетов), фазы `DisplayDriver.nvi` (с дампом фаз при переименовании и сканером необработанных Store/NGX-фаз), таблицы `[Manufacturer]` в `nv_dispi.inf`, статистику покрытия `data/devices.json`, маркеры `nvxdapix`, предупреждение о секции `Startup\`, извлечение `NVCPL` и PE-импорты.
+- `--rebuild-helper` — пересобрать `src/install_helper.exe` из `src/install_helper.c` через `src/build_helper.bat` (по умолчанию используется предсобранный `src/install_helper.exe`; если `install_helper.c` новее, выводится предупреждение с напоминанием передать `--rebuild-helper`).
+- `--fast` — быстрая упаковка `7z` (`-mx=1 -ms=on`) для локальных тестов на VHD/ВМ (solid-блок сохранён, чтобы распаковка оставалась быстрой).
+- `--install-log [DIR]` — каталог подробного логирования `setup.exe` (`-log:<dir> -loglevel:6` через SFX-загрузчик; по умолчанию включено и пишет в `C:\OpenFrankenDriver_Log`).
+- `--no-install-log` — отключить встроенное логирование `setup.exe` в SFX-загрузчике.
 
-### Оффлайн-тесты пайплайна:
+### Оффлайн-тесты и проверка после установки:
 ```cmd
 python -m unittest discover -s tests -v
 ```
+После установки сборки на тестовой Windows (VHD/ВМ) можно за несколько секунд проверить видеокарту (отсутствие Error 43), службу контейнера, выживаемость `nvcplui.exe`, ключи реестра и отсутствие Store NVCPL скриптом [`scripts/verify_installed.ps1`](../scripts/verify_installed.ps1).
 
-Скрипт самостоятельно распакует архив, динамически определит секции в `nv_dispi.inf`, сгенерирует рекурсивный каталог `nv_disp.cat`, подпишет его со штампом времени DigiCert RFC3161, при наличии MSVC/GCC пересоберёт `install_helper.c` (иначе использует готовый), интегрирует Win32 Панель управления, выполнит встроенный **Smoke Check** всех `.nvi` манифестов и упакует монолитный самораспаковывающийся инсталлятор (`-mx=4`).
+Скрипт самостоятельно распакует архив, динамически определит секции в `nv_dispi.inf`, сгенерирует рекурсивный каталог по `CatalogFile=` (`nv_disp.cat`), подпишет его со штампом времени RFC3161 (DigiCert с резервом на Sectigo), интегрирует Win32 Панель управления с предсобранным (или пересобранным при `--rebuild-helper`) `src/install_helper.exe`, проверит PE-импорты, выполнит встроенный **Smoke Check** (INF, каталог безопасности, зависимости и манифесты `setup.cfg`, модифицированные `.nvi`) и упакует монолитный самораспаковывающийся инсталлятор (`-mx=4`).
 
 ---
 
-## 3. Способ Б: Ручная модификация шаг за шагом
+## 3. Этапы пайплайна сборки (краткая схема)
 
-Если вы хотите выполнить каждый шаг вручную или понять техническую суть каждого действия:
+> Для рабочей сборки всегда используйте [`scripts/build.py`](../scripts/build.py) — вручную легко забыть обнулить `IMAGE_DIRECTORY_ENTRY_SECURITY` или рассинхронизировать каталог безопасности.
 
-### Шаг 1: Распаковка оригинального пакета
-1. Нажмите правой кнопкой мыши по скачанному `.exe` от NVIDIA -> `7-Zip` -> `Распаковать в...`.
-2. В распакованной папке удалите каталог `NVPCF` (драйвер питания ноутбука, вызывающий конфликты на десктопе).
-3. Проверьте папку `Display.Driver\ngx-builtins\`: если там лежит сжатый файл `nvngx_dlssd.dl_`, распакуйте его системной командой:
-   ```cmd
-   expand nvngx_dlssd.dl_ nvngx_dlssd.dll
-   ```
-
-### Шаг 2: Внедрение идентификаторов устройств в `nv_dispi.inf`
-Откройте файл `Display.Driver\nv_dispi.inf` в кодировке ANSI/Windows-1251 (или Latin1) и внесите следующие изменения:
-
-1. **Секция Windows 10 / Windows 11 (`17134`)**:
-   Найдите строку `[NVIDIA_Devices.NTamd64.10.0...17134]` и сразу под ней вставьте строки ваших моделей (список `devices` и профили доноров в `data/devices.json`).
-2. **Секция актуальных сборок Windows 11 (`26200`)**:
-   Найдите строку `[NVIDIA_Devices.NTamd64.10.0...26200]` и сразу под ней вставьте строки ваших моделей из `data/devices.json`.
-3. **Обход Ошибки 43 (Error 43)**:
-   Найдите секции:
-   - `[nv_miscBase_addreg__01]`
-   - `[nv_miscBase_addreg__05]`
-   - `[nv_miscBase_addreg__09]`
-   - `[nv_miscBase_addreg__10]`
-   - `[nv_miscBase_addreg__16]`
-   В конец каждой из этих секций добавьте параметр реестра:
-   ```ini
-   HKR,,RM1457588,%REG_DWORD%,1
-   ```
-4. **Строковые названия моделей**:
-   Внутрь секции `[Strings]` добавьте определения названий моделей (`NVIDIA_DEV.* = "..."` для каждого устройства из `data/devices.json`).
-5. Сохраните `nv_dispi.inf`.
-
-### Шаг 3: Генерация и подписание каталога безопасности
-Так как `nv_dispi.inf` был изменён, старый каталог `nv_disp.cat` более недействителен.
-1. Создайте в папке `Display.Driver` файл `nv_disp.cdf` со списком всех файлов каталога:
-   ```ini
-   [CatalogHeader]
-   Name=nv_disp.cat
-   ResultDir=.
-
-   [CatalogFiles]
-   <HASH>file1.dll=file1.dll
-   ...
-   ```
-2. Сгенерируйте каталог:
-   ```cmd
-   makecat -v nv_disp.cdf
-   ```
-3. Подпишите каталог вашим сертификатом со штампом времени RFC3161:
-   ```cmd
-   signtool sign /f "FrankenDriver.pfx" /p 1234 /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 nv_disp.cat
-   ```
-
-### Шаг 4: Подключение автоматической установки сертификата
-1. Создайте в корне инсталлятора папку `FrankenDriver`.
-2. Поместите туда публичный сертификат `FrankenDriver.cer` и файл `src/FrankenDriver.nvi`.
-3. В файле `setup.cfg` подключите зависимость:
-   ```xml
-   <sub-package name="FrankenDriverCert" disposition="default" hidden="true" />
-   ```
-   и укажите `FrankenDriverCert` в блоке `<dependencies>` субпакета `Display.Driver` (`type="after"`).
-
-### Шаг 5: Установка драйвера
-Запустите `setup.exe`. Установщик штатно установит драйвер на видеокарту.
+1. **Распаковка:** `7z x` официального установщика во временный каталог (`build_temp/driver_unpacked`).
+2. **Патчинг INF ([`scripts/inject.py`](../scripts/inject.py)):** автоопределение кодировки и таблиц `[Manufacturer]`, инъекция устройств из `data/devices.json`, гарантия `RM1457588=1` (через достижимую `AddReg` или `[OpenFrankenDriver_RM_AddReg]`), защита `Parameters\Global\Startup\*`, опциональная очистка `CopyINF`, OEM `.inf` и WSL2-директив/бинарников.
+3. **Манифесты и `--slim`:** патчинг `DisplayDriver.nvi` (удаление `removeCPLInstallData` / Store AppX / `NGXUpdater`, снятие `!is*`-фильтра при сохранении `minRS1`, добавление `disableNvtoppsSSDBug`) + обрезка `setup.cfg` и каталогов по белому списку с сохранением `<manifest><file>` в `NvApp\`.
+4. **Интеграция субпакетов:** генерация `FrankenDriverCert` (`FrankenDriver.nvi` + `.cer`) и `Display.NVCPL` (`nvcplui.exe` + подписанный `install_helper.exe` + декларативные `App Paths` / контекстное меню / `RegisterNvTweak`), проверка PE-импортов.
+5. **Каталог безопасности и Smoke Check:** временная распаковка `.dl_`/`.ex_`/`.sy_` через `expand`, сборка и RFC3161-подпись каталога по `CatalogFile=` (`makecat` + `signtool`), полная проверка консистентности до упаковки.
+6. **Упаковка и подпись SFX:** извлечение чистого стаба `PackageLauncher.exe` (обнуление `IMAGE_DIRECTORY_ENTRY_SECURITY` против `0xc0000005`), сжатие `payload.7z` (`-m0=LZMA2:d24 -mf=off -mx=4 -ms=on`), склейка и проверка `signtool verify /pa` + `7z t`.

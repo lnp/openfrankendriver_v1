@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<nvi name="Display.NVCPL" title="${{title}}" version="${{version}}" versionText="${{version}}" timestamp="2026-11-06T00:00:00" disposition="default" hidden="false" installerMin="2.1002.158.1139" preserveCache="true">
+<nvi name="Display.NVCPL" title="${{title}}" version="${{version}}" versionText="${{versionText}}" timestamp="2026-11-06T00:00:00" disposition="default" hidden="false" installerMin="2.1002.158.1139" preserveCache="true">
 	<strings>
 		<string name="version" value="8.1.969.0"/>
+		<string name="versionText" value="8.1.969.0"/>
 		<string name="AppPathsKey" value="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\nvcplui.exe"/>
 		<string name="ContextMenuKey" value="HKEY_LOCAL_MACHINE\SOFTWARE\Classes\DesktopBackground\Shell\NvControlPanel"/>
+		<string name="NvTweakSystemKey" value="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\nvlddmkm\Parameters\Global\NVTweak"/>
+		<string name="NvTweakSoftwareKey" value="HKEY_LOCAL_MACHINE\SOFTWARE\NVIDIA Corporation\Global\NVTweak"/>
+		<string name="title" value="NVIDIA Control Panel (Classic)"/>
+		<string name="arpDisplayName" value="NVIDIA Control Panel (Classic)"/>
+		<string name="MenuTitle" value="NVIDIA Control Panel"/>
+		<string name="description" value="Installs the classic standalone Win32 NVIDIA Control Panel (nvcplui.exe) into Program Files."/>
 		<localized locale="0x0409">
 			<string name="title" value="NVIDIA Control Panel (Classic)"/>
 			<string name="arpDisplayName" value="NVIDIA Control Panel (Classic)"/>
@@ -25,7 +32,7 @@
 		<bool name="FixedInstallLocation" value="true"/>
 		<string name="InstallLocation" value="${{NvidiaProgramFiles}}\Control Panel Client"/>
 		<string name="ArpDisplayName" value="${{arpDisplayName}}"/>
-		<string name="ArpIcon" value="${{InstallLocation}}\nvcplui.exe,0"/>
+		<string name="ArpIcon" value="${{NvidiaProgramFiles}}\Control Panel Client\nvcplui.exe,0"/>
 	</properties>
 	<manifest>
 		<file name="NVCPL.nvi"/>
@@ -37,9 +44,6 @@
 		<file name="EULA.txt"/>
 	</manifest>
 	<phases>
-		<standard phase="createInstallDir">
-			<createDirectory target="${{InstallLocation}}"/>
-		</standard>
 		<exe phase="deployControlPanelFiles" name="install_helper.exe" when="installClose" progress="120" autoTick="200">
 			<success value="0"/>
 		</exe>
@@ -51,20 +55,14 @@
 			<addRegistry keyName="${{ContextMenuKey}}" type="REG_SZ" valueName="" value="${{MenuTitle}}"/>
 			<addRegistry keyName="${{ContextMenuKey}}" valueName="Icon" type="REG_SZ" value="${{InstallLocation}}\nvcplui.exe,0"/>
 			<addRegistry keyName="${{ContextMenuKey}}\command" type="REG_SZ" valueName="" value="&quot;${{InstallLocation}}\nvcplui.exe&quot;"/>
-			<addRegistry keyName="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\nvlddmkm\Parameters\Global\NVTweak" type="REG_DWORD" valueName="EnableNvcplUIOnDCH" value="1"/>
-			<addRegistry keyName="HKEY_LOCAL_MACHINE\SOFTWARE\NVIDIA Corporation\Global\NVTweak" type="REG_DWORD" valueName="EnableNvcplUIOnDCH" value="1"/>
+		</standard>
+		<standard phase="RegisterNvTweak">
+			<addRegistry keyName="${{NvTweakSystemKey}}" valueName="EnableNvcplUIOnDCH" type="REG_DWORD" value="1"/>
+			<addRegistry keyName="${{NvTweakSoftwareKey}}" valueName="EnableNvcplUIOnDCH" type="REG_DWORD" value="1"/>
 		</standard>
 		<exe phase="removeControlPanelFiles" name="install_helper.exe" when="uninstall" onError="ignore" progress="120" autoTick="200">
 			<arg value="/uninstall"/>
 			<success value="0"/>
 		</exe>
-		<standard phase="CleanupOnUninstall" when="uninstall" onError="ignore">
-			<deleteFile target="${{InstallLocation}}\*.*"/>
-			<deleteDirectory target="${{InstallLocation}}"/>
-			<deleteRegistryKey keyName="${{AppPathsKey}}"/>
-			<deleteRegistryKeyTree keyName="${{ContextMenuKey}}"/>
-			<deleteRegistry keyName="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\nvlddmkm\Parameters\Global\NVTweak" valueName="EnableNvcplUIOnDCH"/>
-			<deleteRegistry keyName="HKEY_LOCAL_MACHINE\SOFTWARE\NVIDIA Corporation\Global\NVTweak" valueName="EnableNvcplUIOnDCH"/>
-		</standard>
 	</phases>
 </nvi>
