@@ -18,7 +18,7 @@
 
 <br>
 
-<a href="https://github.com/lnp/openfrankendriver_v1/releases"><img src="assets/btn_download_en.svg" alt="Download OpenFrankenDriver v1 Release (GitHub Releases)" height="48"></a>&nbsp;&nbsp;&nbsp;<a href="https://boosty.to/defrag"><img src="assets/btn_boosty.svg" alt="Support on Boosty" height="48"></a>
+<a href="https://disk.yandex.ru/d/pcNsSwV9R4t_4g"><img src="assets/btn_download_en.svg?v=11" alt="Download OpenFrankenDriver v1.1 (Yandex Disk)" height="48"></a>&nbsp;&nbsp;&nbsp;<a href="https://boosty.to/defrag"><img src="assets/btn_boosty.svg" alt="Support on Boosty" height="48"></a>
 
 <br><br>
 
