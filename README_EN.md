@@ -18,7 +18,7 @@
 
 <br>
 
-<a href="https://disk.yandex.ru/d/pcNsSwV9R4t_4g"><img src="assets/btn_download_621_40_en.svg" alt="Download OpenFrankenDriver 621.40 WHQL (v1.1) — Yandex Disk" height="48"></a>&nbsp;&nbsp;&nbsp;<a href="https://boosty.to/defrag"><img src="assets/btn_boosty.svg" alt="Support on Boosty" height="48"></a>
+<a href="https://disk.yandex.ru/d/Tr1OtMxW69En1Q"><img src="assets/btn_download_621_47_en.svg" alt="Download OpenFrankenDriver 621.47 WHQL (v1.1.1) — Yandex Disk" height="48"></a>&nbsp;&nbsp;&nbsp;<a href="https://boosty.to/defrag"><img src="assets/btn_boosty.svg" alt="Support on Boosty" height="48"></a>
 
 <br><br>
 
@@ -72,11 +72,11 @@
 
 ## Quick Install
 
-1. **Download the latest installer** (`OpenFrankenDriver_621.40_WHQL.exe`, `857,933,800` bytes, `SHA256: 488E3B23451045EC7B2D6AE777D90E1F417A47CF1F85811EAF2DAA0B9087D788`):
-   - directly from **[Yandex Disk](https://disk.yandex.ru/d/pcNsSwV9R4t_4g)**;
+1. **Download the latest installer** (`OpenFrankenDriver_621.47_WHQL.exe`, `858,749,104` bytes, `SHA256: 4C46A294B7CC45B125832B8D39B5F26A6190070174BC4295BE6B10DF30CD299E`):
+   - directly from **[Yandex Disk](https://disk.yandex.ru/d/Tr1OtMxW69En1Q)**;
    - or via **[GitHub Releases](https://github.com/lnp/openfrankendriver_v1/releases)** (full changelog included).
 2. *(Recommended if switching from broken drivers or persistent Error 43)* Run **DDU (Display Driver Uninstaller)** in Windows Safe Mode first.
-3. Launch `OpenFrankenDriver_621.40_WHQL.exe` *(if Windows SmartScreen prompts, click More info → Run anyway — the installer is signed with the project's local code-signing certificate; Windows `testsigning` mode is never required)*.
+3. Launch `OpenFrankenDriver_621.47_WHQL.exe` *(if Windows SmartScreen prompts, click More info → Run anyway — the installer is signed with the project's local code-signing certificate; Windows `testsigning` mode is never required)*.
 4. Follow the NVIDIA setup wizard (certificate trust, Display Driver, and standalone Win32 Control Panel are deployed automatically; setup logs are written to `C:\OpenFrankenDriver_Log\LOG.setup.exe.log`).
 5. Once complete, your mutant GPU initializes without Error 43, with **NVIDIA Control Panel** available on the desktop context menu, Desktop, and Start Menu (you can verify everything with [`scripts/verify_installed.ps1`](scripts/verify_installed.ps1)). Standard uninstall works via **Windows Settings → Installed apps**.
 

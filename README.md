@@ -18,7 +18,7 @@
 
 <br>
 
-<a href="https://disk.yandex.ru/d/pcNsSwV9R4t_4g"><img src="assets/btn_download_621_40_ru.svg" alt="Скачать OpenFrankenDriver 621.40 WHQL (v1.1) — Яндекс.Диск" height="48"></a>&nbsp;&nbsp;&nbsp;<a href="https://boosty.to/defrag"><img src="assets/btn_boosty.svg" alt="Поддержать проект на Boosty" height="48"></a>
+<a href="https://disk.yandex.ru/d/Tr1OtMxW69En1Q"><img src="assets/btn_download_621_47_ru.svg" alt="Скачать OpenFrankenDriver 621.47 WHQL (v1.1.1) — Яндекс.Диск" height="48"></a>&nbsp;&nbsp;&nbsp;<a href="https://boosty.to/defrag"><img src="assets/btn_boosty.svg" alt="Поддержать проект на Boosty" height="48"></a>
 
 <br><br>
 
@@ -72,11 +72,11 @@
 
 ## Быстрая установка
 
-1. **Скачайте актуальный установщик** (`OpenFrankenDriver_621.40_WHQL.exe`, `857 933 800` байт, `SHA256: 488E3B23451045EC7B2D6AE777D90E1F417A47CF1F85811EAF2DAA0B9087D788`):
-   - напрямую с **[Яндекс.Диска](https://disk.yandex.ru/d/pcNsSwV9R4t_4g)**;
+1. **Скачайте актуальный установщик** (`OpenFrankenDriver_621.47_WHQL.exe`, `858 749 104` байт, `SHA256: 4C46A294B7CC45B125832B8D39B5F26A6190070174BC4295BE6B10DF30CD299E`):
+   - напрямую с **[Яндекс.Диска](https://disk.yandex.ru/d/Tr1OtMxW69En1Q)**;
    - либо со страницы **[GitHub Releases](https://github.com/lnp/openfrankendriver_v1/releases)** (там же доступен подробный Changelog).
 2. *(При упорной Ошибке 43 или переходе со старых/битых сборок)* Удалите предыдущий драйвер через **DDU (Display Driver Uninstaller)** в безопасном режиме Windows.
-3. Запустите скачанный `OpenFrankenDriver_621.40_WHQL.exe` *(при срабатывании Windows SmartScreen нажмите «Подробнее» → «Выполнить в любом случае» — пакет подписан локальным сертификатом проекта; отключать проверку подписи драйверов и включать `testsigning` не нужно)*.
+3. Запустите скачанный `OpenFrankenDriver_621.47_WHQL.exe` *(при срабатывании Windows SmartScreen нажмите «Подробнее» → «Выполнить в любом случае» — пакет подписан локальным сертификатом проекта; отключать проверку подписи драйверов и включать `testsigning` не нужно)*.
 4. Пройдите мастер установки NVIDIA (сертификат доверия, графический драйвер и Win32 Панель управления ставятся автоматически; подробный журнал установки сохраняется в `C:\OpenFrankenDriver_Log\LOG.setup.exe.log`).
 5. По завершении видеокарта определится без Ошибки 43, а классическая **Панель управления NVIDIA** появится в контекстном меню рабочего стола, на рабочем столе и в меню «Пуск». При желании можно сразу проверить систему скриптом [`scripts/verify_installed.ps1`](scripts/verify_installed.ps1). Удаление доступно штатно через **Параметры → Установленные приложения**.
 
