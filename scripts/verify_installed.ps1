@@ -13,7 +13,7 @@ function Assert-Ok($cond, $msg) {
 }
 
 # 1. Display adapter without Error 43 / 52
-$gpus = Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -like "PCI\VEN_10DE*" }
+$gpus = @(Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -like "PCI\VEN_10DE*" })
 Assert-Ok ($gpus.Count -gt 0) "NVIDIA GPU present in PnP"
 foreach ($g in $gpus) {
     Assert-Ok ($g.Status -eq "OK" -and $g.Problem -eq "CM_PROB_NONE") "GPU $($g.FriendlyName) healthy (Status=$($g.Status), Problem=$($g.Problem))"

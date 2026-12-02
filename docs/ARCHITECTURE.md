@@ -86,7 +86,7 @@ HKR,,RM1457588,%REG_DWORD%,1
    - `nvImage.dll` — графический рендерер панели;
    - `NvGpuUtilization.exe` — модуль мониторинга загрузки ГП;
    - `EULA.txt` — лицензионное соглашение панели.
-3. Развёртывание файлов, очистка `InstalledPfns` и создание ярлыков `NVIDIA Control Panel.lnk` (Рабочий стол + «Пуск») выполняются статичной C-утилитой `install_helper.exe` на фазе `when="installClose"`, а ключи реестра `App Paths`, контекстного меню и `NVTweak` (`EnableNvcplUIOnDCH = 1`) прописываются и удаляются декларативно средствами `NVI2` через [`src/NVCPL.nvi`](../src/NVCPL.nvi). Защита `Parameters\Global\Startup\*` для `nvxdapix.dll` прописана в `nv_dispi.inf` (`Display.Driver`).
+3. Развёртывание файлов, очистка `InstalledPfns` и создание ярлыков `NVIDIA Control Panel.lnk` (Рабочий стол + «Пуск») выполняются статичной C-утилитой `install_helper.exe` синхронно на фазе `when="install"` (после `Display.Driver`), а ключи реестра `App Paths`, контекстного меню и `NVTweak` (`EnableNvcplUIOnDCH = 1`) прописываются и удаляются декларативно средствами `NVI2` через [`src/NVCPL.nvi`](../src/NVCPL.nvi). Защита `Parameters\Global\Startup\*` для `nvxdapix.dll` прописана в `nv_dispi.inf` (`Display.Driver`).
 
 ---
 

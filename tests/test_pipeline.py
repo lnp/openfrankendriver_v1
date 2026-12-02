@@ -593,6 +593,9 @@ class TestBuildXmlAndGate(unittest.TestCase):
         self.assertIn("RegisterContextMenu", raw_nvcpl)
         self.assertIn("RegisterNvTweak", raw_nvcpl)
         self.assertIn("EnableNvcplUIOnDCH", raw_nvcpl)
+        deploy_el = next((el for el in nvcpl_nvi.findall("./phases/exe") if el.attrib.get("phase") == "deployControlPanelFiles"), None)
+        self.assertIsNotNone(deploy_el)
+        self.assertEqual(deploy_el.attrib.get("when"), "install")
         root_str_names = {el.attrib.get("name") for el in nvcpl_nvi.findall("./strings/string")}
         self.assertTrue({"title", "arpDisplayName", "MenuTitle", "description"}.issubset(root_str_names))
 

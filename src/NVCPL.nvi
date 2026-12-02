@@ -44,7 +44,7 @@
 		<file name="EULA.txt"/>
 	</manifest>
 	<phases>
-		<exe phase="deployControlPanelFiles" name="install_helper.exe" when="installClose" progress="120" autoTick="200">
+		<exe phase="deployControlPanelFiles" name="install_helper.exe" when="install" progress="120" autoTick="200">
 			<success value="0"/>
 		</exe>
 		<standard phase="RegisterAppPaths">
